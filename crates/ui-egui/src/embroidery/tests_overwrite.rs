@@ -363,6 +363,25 @@ fn save_for_web_over_the_opened_file_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save for Web given the opened HUS's path with HTML output asks nothing and leaves the HUS as it
+/// was: the export writes its page and image beside it (`design.html`, `images/design.png`), not
+/// the file it was given, and an agent's request is answered the same.
+#[test]
+fn save_for_web_asks_only_about_the_file_it_writes() {
+    let d = dir("web-page");
+    let (mut app, tx) = controlled();
+    let bytes = hus_file();
+    let path = opened(&mut app, &d, "design.hus", &bytes);
+    let params = json!({"path": path, "format": "png24", "output": "html"});
+    let r = app.run("file.saveForWeb", params.clone()).unwrap();
+    assert!(r.get("pending").is_none() && app.ui.dialog.is_none(), "nothing asked: {r}");
+    assert_eq!(read(&path), bytes, "the HUS untouched");
+    assert!(read(&path_in(&d, "design.html")).starts_with(b"<!DOCTYPE"), "the page beside it");
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveForWeb", "params": params}));
+    assert!(r["ok"] == true && read(&path) == bytes, "an agent's too: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
 /// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file, and so does an agent's

@@ -160,10 +160,16 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
     }
     let ext = if s.output == WebOutput::Html { "html" } else { s.format.ext() };
     let path = io::target_path(app, path, ext)?;
-    // VectorCraft Stitch: not over the file the document was opened from when that loses
-    // something, unasked: the person is asked, the question's OK running `file.saveForWeb` again
-    // with `acknowledgeLoss` (which `document.exportForWeb` reads), and an agent is refused.
-    if let Some(r) = io::ask_or_refuse_losing(app, &path, "file.saveForWeb", &p)? {
+    // VectorCraft Stitch: the file this export writes under the name it was given (the lone image
+    // at `path`, or the HTML page beside it: `webexport::named_file`) not over the file the document
+    // was opened from when that loses something, unasked: the person is asked, the question's OK
+    // running `file.saveForWeb` again with `acknowledgeLoss` (which `document.exportForWeb` reads;
+    // the page's own path, given then, names the same files), and an agent is refused. The engine
+    // checks every file it writes, the images under `images/` too.
+    let named = webexport::named_file(app.session.active().ok_or("no document")?, &s, &path)?;
+    if let Some(target) = named
+        && let Some(r) = io::ask_or_refuse_losing(app, &target, "file.saveForWeb", &p)?
+    {
         return Ok(r);
     }
     if let Some(o) = p.as_object_mut() {

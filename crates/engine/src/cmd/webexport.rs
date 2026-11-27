@@ -965,6 +965,33 @@ fn page(doc: &Document, stem: &str, (w, h): (u32, u32), placed: &[(Option<&Cell>
     out
 }
 
+/// VectorCraft Stitch: the file an export of `st`'s document with `s` to `path` writes under the
+/// name it was given, as [`export_files`] and the command place them, worked out without drawing:
+/// `path` itself for a lone file (an image with no slice cut, or a page with no image), else the
+/// HTML page `<stem>.html` beside it, else none (the images go under `images/`, with names of the
+/// export's own). The interface asks before writing it over the file the document was opened
+/// from; the command checks every file it writes before writing any.
+pub fn named_file(st: &crate::DocState, s: &WebSettings, path: &str) -> std::result::Result<Option<String>, String> {
+    let doc = &st.doc;
+    let selected = super::slices::selected_slices(doc, &st.selection);
+    // Where `render` draws, without its pixels: all that `cells` reads of it.
+    let (region, scale) = region(&doc.without_edit_modes(), s)?;
+    let (width, height) = vectorcraft_render::region_pixels(region, scale);
+    let frame = WebRender { rgba: Vec::new(), width, height, region, scale };
+    let areas = doc.slice_layout();
+    let cells = cells(&areas, &selected, s, &frame)?;
+    let kind = |c: &Cell| c.area.id.and_then(|id| doc.slice_options(id)).map(|o| o.kind).unwrap_or_default();
+    let html = s.output == WebOutput::Html;
+    let images = cells.is_empty() || cells.iter().any(|c| kind(c) == SliceKind::Image);
+    if (html && !images) || (!html && cells.is_empty()) {
+        return Ok(Some(path.to_string()));
+    }
+    let stem = super::fileio::file_stem(path);
+    let stem = if stem.trim().is_empty() { "Untitled".to_string() } else { stem };
+    let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
+    Ok(html.then(|| format!("{dir}{stem}.html")))
+}
+
 // ---------- commands ----------
 
 fn export(s: &mut Session, p: &Value) -> Result<Value> {
@@ -988,7 +1015,8 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     };
     // Siblings keep the path's own separators.
     let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
-    // A lone image goes where it was asked to.
+    // A lone image goes where it was asked to. VectorCraft Stitch: the rule kept in one place for
+    // the check below and the write (`named_file` follows it too).
     let target_of = |f: &WebFile| if files.len() == 1 && !f.name.contains('/') { path.to_string() } else { format!("{dir}{}", f.name) };
     // VectorCraft Stitch: none of them over the file the document was read from when that loses
     // something (what opening left out, or a SEW's or HUS's own format), unless `acknowledgeLoss:
@@ -1001,6 +1029,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
     }
     let mut written = vec![];
     for f in &files {
+        // VectorCraft Stitch: where `target_of` (above) puts it.
         let target = target_of(f);
         super::fileio::write_file(&target, &f.bytes)?;
         written.push(target);

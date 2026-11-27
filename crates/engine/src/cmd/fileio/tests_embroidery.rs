@@ -470,17 +470,32 @@ fn writing_over_an_opened_hus_asks_first() {
 
 /// What a PNG file starts with.
 const PNG_SIGNATURE: &[u8] = b"\x89PNG";
+/// A HUS record that sews, and the one that ends the design (the test kit's `hus` lists the kinds).
+const HUS_SEWS: u8 = 0x80;
+const HUS_ENDS: u8 = 0x90;
+/// The zigzag's stitches, and its moves in tenths of a millimetre: along, then up or down.
+const ZIGZAG_STITCHES: usize = 20;
+const ZIGZAG_ALONG: i8 = 10;
+const ZIGZAG_ACROSS: i8 = 20;
+/// The number of the zigzag's one thread in HUS's chart.
+const ZIGZAG_THREAD: u16 = 3;
+
+/// A HUS of a short zigzag in one thread, its header naming it `name`.
+fn hus_zigzag(name: &[u8; 8]) -> Vec<u8> {
+    use vectorcraft_testkit::machine_files::{Lzh, hus};
+    let zigzag = (0..ZIGZAG_STITCHES).map(|i| (HUS_SEWS, ZIGZAG_ALONG, if i % 2 == 0 { ZIGZAG_ACROSS } else { -ZIGZAG_ACROSS }));
+    let records: Vec<(u8, i8, i8)> = zigzag.chain([(HUS_ENDS, 0, 0)]).collect();
+    hus(&records, &[ZIGZAG_THREAD], name, &Lzh::default())
+}
 
 /// Save for Web given the file an opened HUS came from is refused until the loss is acknowledged,
 /// as `document.export` is, in the same words, and the file is left as it was; another file is
 /// written without asking, and with `acknowledgeLoss` the image replaces the HUS.
 #[test]
 fn save_for_web_over_an_opened_hus_is_refused() {
-    use vectorcraft_testkit::machine_files::{Lzh, hus};
     let d = std::env::temp_dir().join(format!("vc-embroidery-hus-web-{}", std::process::id()));
     std::fs::create_dir_all(&d).unwrap();
-    let records: Vec<(u8, i8, i8)> = (0..20).map(|i| (0x80, 10, if i % 2 == 0 { 20 } else { -20 })).chain([(0x90, 0, 0)]).collect();
-    let bytes = hus(&records, &[3], b"web\0\0\0\0\0", &Lzh::default());
+    let bytes = hus_zigzag(b"web\0\0\0\0\0");
     let path = d.join("design.hus");
     std::fs::write(&path, &bytes).unwrap();
     let (path, other) = (path.to_string_lossy().to_string(), d.join("design.png").to_string_lossy().to_string());
@@ -494,6 +509,63 @@ fn save_for_web_over_an_opened_hus_is_refused() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "untouched");
     s.execute("document.exportForWeb", &json!({"path": path, "format": "png24", "acknowledgeLoss": true})).unwrap();
     assert!(std::fs::read(&path).unwrap().starts_with(PNG_SIGNATURE));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save for Web checks every file it would write, not only the path it was given: an opened HUS
+/// that is the page an HTML export writes beside its image (a HUS opens by its content, under any
+/// name) is refused, in the words `document.export` uses, and left as it was until the loss is
+/// acknowledged.
+#[test]
+fn save_for_web_checks_every_file_it_writes() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-each-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let bytes = hus_zigzag(b"page\0\0\0\0");
+    let page = d.join("design.html").to_string_lossy().to_string();
+    std::fs::write(&page, &bytes).unwrap();
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": page})).unwrap();
+    let mut p = json!({"path": d.join("design.png").to_string_lossy(), "format": "png24", "output": "html"});
+    let e = s.execute("document.exportForWeb", &p).unwrap_err().to_string();
+    assert!(e.contains(&format!("VectorCraft can't write it again as it is (“{}”)", super::embroidery::NOT_WRITTEN_NOTE)), "{e}");
+    assert_eq!(std::fs::read(&page).unwrap(), bytes, "untouched");
+    p["acknowledgeLoss"] = json!(true);
+    s.execute("document.exportForWeb", &p).unwrap();
+    assert!(std::fs::read(&page).unwrap().starts_with(b"<!DOCTYPE"), "the page written over it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The file Save for Web writes under the name it was given (`webexport::named_file`, which the
+/// interface asks about before writing over the file the document was opened from) is the one
+/// the export writes there: the lone image at the path itself, the HTML page beside it, and none
+/// when the slices cut the image into files of the export's own names under `images/`.
+#[test]
+fn save_for_web_names_the_file_it_writes_under_the_given_name() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("page.png").to_string_lossy().to_string();
+    let page = d.join("page.html").to_string_lossy().to_string();
+    let mut s = art();
+    for (output, sliced, named) in [("images", false, Some(path.clone())), ("html", false, Some(page)), ("images", true, None)] {
+        if sliced {
+            s.execute("select.all", &json!({})).unwrap();
+            s.execute("object.slice.make", &json!({})).unwrap();
+        }
+        let p = json!({"path": path, "format": "png24", "output": output});
+        let settings = s.web_settings(&p).unwrap();
+        let given = crate::cmd::webexport::named_file(s.doc().unwrap(), &settings, &path).unwrap();
+        assert_eq!(given, named, "{output}, sliced {sliced}");
+        let r = s.execute("document.exportForWeb", &p).unwrap();
+        let written: Vec<String> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
+        match &given {
+            Some(file) => assert!(written.contains(file), "{output}, sliced {sliced}: {written:?}"),
+            None => assert!(written.iter().all(|w| w.contains("images")) && !written.contains(&path), "{output}, sliced {sliced}: {written:?}"),
+        }
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+    }
     std::fs::remove_dir_all(d).ok();
 }
 

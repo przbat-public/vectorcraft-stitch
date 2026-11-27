@@ -115,11 +115,17 @@ pub(crate) fn exported_with_notes(what: &str, n: usize, first: &str) -> String {
 
 /// Run an engine command that returns `{dataBase64}` and write the bytes to a picked path
 /// (Export Selection, Save for Office Documents, Text Export Options and the presets dialogs'
-/// Export…), reported with the first of the command's warnings ([`report_saved`]).
-pub fn save_command_output(app: &mut VectorcraftApp, id: &str, ext: &str, params: Value) -> Result<String, String> {
-    let (path, v) = run_to_file(app, id, ext, params)?;
-    report_saved(app, &path, &v);
-    Ok(path)
+/// Export…), reported with the first of the command's warnings ([`report_saved`]) → `{path}`, or
+/// `{pending}` while the question before writing over the opened file asks ([`run_to_file`]).
+// VectorCraft Stitch: `{pending}` too; the question's OK runs `id` again.
+pub fn save_command_output(app: &mut VectorcraftApp, id: &str, ext: &str, params: Value) -> Result<Value, String> {
+    match run_to_file(app, id, ext, id, params)? {
+        ToFile::Written(path, v) => {
+            report_saved(app, &path, &v);
+            Ok(json!({ "path": path }))
+        }
+        ToFile::Asked(r) => Ok(r),
+    }
 }
 
 /// Run an engine command that returns `{data}` or `{dataBase64}` and write the bytes to a file
@@ -145,12 +151,25 @@ fn take_output(v: &mut Value) -> Result<Vec<u8>, String> {
     bytes.ok_or_else(|| "no data".into())
 }
 
+/// What [`run_to_file`] did with a command's bytes.
+// VectorCraft Stitch: written, or asked about first.
+pub(crate) enum ToFile {
+    /// Written to the path: where, and the command's result without the bytes.
+    Written(String, Value),
+    /// Not written: the path is the file the document was opened from and writing over it loses
+    /// something, so a question asks first (`{pending}`), and its OK runs the route again.
+    Asked(Value),
+}
+
 /// Run an engine command that returns `{dataBase64}` without its `path` and write the bytes to
-/// that path (else a picked or suggested name) → (path, the command's result without the data).
-/// The command runs before a path is asked for, so bad params never open a save dialog, except
+/// that path (else a picked or suggested name) → the path and the command's result without the
+/// data. The command runs before a path is asked for, so bad params never open a save dialog, except
 /// for Export Selection without a `format`, which takes it from the picked path. Export Selection
-/// with a `format` picks a file with that format's extension in place of `ext`.
-pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, mut params: Value) -> Result<(String, Value), String> {
+/// with a `format` picks a file with that format's extension in place of `ext`. Over the file the
+/// document was opened from, when writing over it loses something, the bytes wait for the question
+/// ([`ask_or_refuse_losing`]), whose OK runs the route `again` once more.
+// VectorCraft Stitch: `again`, and the question before writing over the opened file.
+pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: &str, mut params: Value) -> Result<ToFile, String> {
     let mut path = params.as_object_mut().and_then(|o| o.remove("path")).and_then(|p| p.as_str().map(str::to_string));
     let selection = id == "document.exportSelection";
     let given = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
@@ -170,17 +189,43 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, mut par
         Some(p) => p,
         None => target_path(app, None, ext)?,
     };
+    // VectorCraft Stitch: after the command, so that a format only read (a HUS's own) is refused
+    // for its format first, and before the bytes are written.
+    if let Some(r) = ask_or_refuse_losing(app, &path, again, &params)? {
+        return Ok(ToFile::Asked(r));
+    }
     write_reporting(app, &path, &bytes)?;
-    Ok((path, v))
+    Ok(ToFile::Written(path, v))
+}
+
+/// VectorCraft Stitch: before writing `path` over the file the active document was opened from,
+/// when that loses something (what opening left out, or a SEW's or HUS's own format, which
+/// VectorCraft doesn't write), as Save As and Export As check it: a request an agent sent and waits
+/// on is refused in the engine's own words, as `document.export` is over the control channel, and
+/// the person is asked, the question's OK running the route `again` with `params`, `path` and
+/// `acknowledgeLoss` → `Some({pending})` while it asks, `None` when nothing is lost.
+pub(crate) fn ask_or_refuse_losing(app: &mut VectorcraftApp, path: &str, again: &str, params: &Value) -> Result<Option<Value>, String> {
+    if !app.ui.answering_control {
+        return Ok(ask_before_losing(app, path, again, params));
+    }
+    match app.session.active() {
+        Some(st) => fileio::check_not_lossy_overwrite(st, path, params, again).map(|()| None).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
 }
 
 /// File → Save as PDF: `document.exportPdf` with `params` (the Save PDF dialog's options), written
-/// to `path` (else a picked or suggested name) → `{path, bytes, warnings}`. With
-/// `viewAfterSaving`, the written file opens in the system viewer (not on the web, which
-/// downloads it).
+/// to `path` (else a picked or suggested name) → `{path, bytes, warnings}`, or `{pending}` while
+/// the question before writing over the opened file asks. With `viewAfterSaving`, the written file
+/// opens in the system viewer (not on the web, which downloads it).
 pub fn export_pdf(app: &mut VectorcraftApp, params: Value) -> Result<Value, String> {
     let view = params.get("viewAfterSaving").and_then(Value::as_bool).unwrap_or(false);
-    let (path, mut v) = run_to_file(app, "document.exportPdf", "pdf", params)?;
+    // VectorCraft Stitch: the question's OK runs `file.export.pdf` again (upstream's e2ddeae50 and
+    // 7840dd33a ask here in their own way).
+    let (path, mut v) = match run_to_file(app, "document.exportPdf", "pdf", "file.export.pdf", params)? {
+        ToFile::Written(path, v) => (path, v),
+        ToFile::Asked(r) => return Ok(r),
+    };
     if view {
         view_file(app, &path);
     }

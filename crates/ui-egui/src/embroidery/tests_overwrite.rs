@@ -1,0 +1,344 @@
+//! Writing a command's output over the file the document was opened from (VectorCraft Stitch).
+//! The interface's routes that write the bytes themselves (Export Selection, Save as PDF and the
+//! Save PDF dialog Export As › PDF with Use Artboards opens, Save for Office Documents, Export As ›
+//! Text and Print to a file) ask first, as Save As and Export As do, when writing over that file
+//! loses something: an opened HUS, which VectorCraft doesn't write, or a PES whose opening left its
+//! own section out. The file is left as it was until OK, which writes it. Over the control channel
+//! they are refused in the engine's own words, as `document.export` is there, unless the request
+//! says `acknowledgeLoss: true`.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
+
+use serde_json::{Value, json};
+use vectorcraft_engine::{EMBROIDERY_LOSS_NOTES, EMBROIDERY_NOT_WRITTEN_NOTE, Session};
+use vectorcraft_testkit::machine_files::{Lzh, hus};
+
+use crate::control::ControlRequest;
+use crate::state::Dialog;
+use crate::{Services, VectorcraftApp, dialogs};
+
+/// A HUS record that sews, and the one that ends the design (the test kit's `hus` lists the kinds).
+const SEWS: u8 = 0x80;
+const ENDS: u8 = 0x90;
+/// The zigzag's stitches, and its moves in tenths of a millimetre: along, then up or down.
+const STITCHES: usize = 20;
+const ALONG: i8 = 10;
+const ACROSS: i8 = 20;
+/// The number of the design's one thread in HUS's chart.
+const THREAD: u16 = 3;
+/// Where a PES header gives its PEC part's position, a little-endian u32 (as `format/pes.rs` reads it).
+const PEC_POSITION: std::ops::Range<usize> = 8..12;
+/// What a PDF file starts with.
+const PDF_MAGIC: &[u8] = b"%PDF-";
+/// What a PES file starts with.
+const PES_MAGIC: &[u8] = b"#PES";
+/// Save for Office Documents' resolution in the tests, pixels per inch (its smallest choice).
+const OFFICE_PPI: u32 = 72;
+/// The kind of the Text Export Options dialog (`dialogs/text_export.rs`, a private module).
+const TEXT_EXPORT: &str = "txtOptions";
+/// The engine's words when it refuses to write over a file VectorCraft can't write again.
+const NOT_WRITTEN_AGAIN: &str = "VectorCraft can't write it again as it is";
+
+/// A HUS of a short zigzag in one thread.
+fn hus_file() -> Vec<u8> {
+    let zigzag = (0..STITCHES).map(|i| (SEWS, ALONG, if i % 2 == 0 { ACROSS } else { -ACROSS }));
+    let records: Vec<(u8, i8, i8)> = zigzag.chain([(ENDS, 0, 0)]).collect();
+    hus(&records, &[THREAD], b"overwrit", &Lzh::default())
+}
+
+/// A PES as PE-Design writes one: a red rectangle the engine writes as PES, given a section of its
+/// own before the PEC part and the header pointing past it, so that opening it says it leaves that
+/// section out (as the engine's `writing_over_a_file_whose_opening_left_something_out_asks_first`
+/// builds one).
+fn pes_file() -> Vec<u8> {
+    let mut s = Session::new();
+    let steps = [
+        ("file.new", json!({"width": 100, "height": 100, "artboards": 1})),
+        ("paint.setStroke", json!({"none": true})),
+        ("paint.setFill", json!({"color": "#cc2222"})),
+        ("shape.rectangle", json!({"x": 20, "y": 20, "width": 40, "height": 30})),
+    ];
+    for (id, p) in steps {
+        s.execute(id, &p).unwrap();
+    }
+    let r = s.execute("document.export", &json!({"format": "pes"})).unwrap();
+    let pes = vectorcraft_format::base64_decode(r["dataBase64"].as_str().unwrap()).unwrap();
+    let at = u32::from_le_bytes(pes[PEC_POSITION].try_into().unwrap()) as usize;
+    let section = b"CEmbOne and its stitches, as PE-Design keeps them";
+    let mut out = pes[..at].to_vec();
+    out.extend_from_slice(section);
+    out[PEC_POSITION].copy_from_slice(&u32::try_from(at + section.len()).unwrap().to_le_bytes());
+    out.extend_from_slice(&pes[at..]);
+    out
+}
+
+/// The two opened files and the note the question names for each: a HUS (its own format, which
+/// VectorCraft reads but doesn't write) and a PES with its own section (what opening left out).
+fn cases() -> [(&'static str, Vec<u8>, &'static str); 2] {
+    [("design.hus", hus_file(), EMBROIDERY_NOT_WRITTEN_NOTE), ("design.pes", pes_file(), EMBROIDERY_LOSS_NOTES[0])]
+}
+
+/// Services that read and write real files.
+fn files() -> Services {
+    Services {
+        read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
+        write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
+        ..Default::default()
+    }
+}
+
+/// An app that reads and writes real files.
+fn app() -> VectorcraftApp {
+    VectorcraftApp::new(Session::new(), files())
+}
+
+/// The same app answering control requests, and a way to send it one.
+fn controlled() -> (VectorcraftApp, Sender<ControlRequest>) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    (app().with_control(rx), tx)
+}
+
+fn request(app: &mut VectorcraftApp, tx: &Sender<ControlRequest>, method: &str, params: Value) -> Value {
+    let (req, reply) = ControlRequest::new(method, params);
+    tx.send(req).unwrap();
+    app.drain_control(&egui::Context::default());
+    reply.try_recv().unwrap()
+}
+
+/// A fresh folder for one test.
+fn dir(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("vc-ui-overwrite-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn path_in(d: &Path, name: &str) -> String {
+    d.join(name).to_string_lossy().into_owned()
+}
+
+/// `bytes` written to `name` in `d` and opened in `app`, its design selected → the file's path.
+fn opened(app: &mut VectorcraftApp, d: &Path, name: &str, bytes: &[u8]) -> String {
+    let path = path_in(d, name);
+    std::fs::write(&path, bytes).unwrap();
+    crate::io::open_path(app, &path).unwrap();
+    app.run("select.all", json!({})).unwrap();
+    path
+}
+
+/// The detail of the question before writing over the opened file, which is the open dialog.
+fn question(app: &VectorcraftApp) -> String {
+    let open = app.ui.dialog.as_ref().map(|d| d.kind.clone());
+    let d = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::confirm::KIND);
+    d.unwrap_or_else(|| panic!("the question isn't the open dialog: {open:?}")).str("detail")
+}
+
+/// The command the question's OK runs (the route again, with `acknowledgeLoss`).
+fn runs_on_ok(app: &VectorcraftApp) -> String {
+    app.ui.dialog.as_ref().map(|d| d.str("__command")).unwrap_or_default()
+}
+
+/// OK on the question: it writes, and asks nothing more.
+fn ok(app: &mut VectorcraftApp) {
+    dialogs::confirm(app).unwrap();
+    assert!(app.ui.dialog.is_none(), "a dialog after OK: {:?}", app.ui.dialog.as_ref().map(|d| &d.kind));
+}
+
+/// The bytes command `id` makes with `params`, as it returns them.
+fn output(app: &mut VectorcraftApp, id: &str, params: Value) -> Vec<u8> {
+    let r = app.session.execute(id, &params).unwrap();
+    vectorcraft_format::base64_decode(r["dataBase64"].as_str().unwrap()).unwrap()
+}
+
+fn read(path: &str) -> Vec<u8> {
+    std::fs::read(path).unwrap()
+}
+
+/// Export Selection given the opened file's path (as the Command Palette, a shortcut or an action
+/// gives it) asks first, naming what writing over the file loses, leaves the file as it was, and
+/// OK writes what the command makes; another file is written at once.
+#[test]
+fn export_selection_over_the_opened_file_asks_first() {
+    let d = dir("selection");
+    for (name, bytes, note) in cases() {
+        let mut app = app();
+        let path = opened(&mut app, &d, name, &bytes);
+        let other = path_in(&d, "other.dst");
+        let r = app.run("document.exportSelection", json!({"path": other, "format": "dst"})).unwrap();
+        assert!(r.get("pending").is_none() && std::fs::metadata(&other).is_ok(), "{name}: another file is written at once: {r}");
+        let r = app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap();
+        assert_eq!(r["pending"], dialogs::confirm::KIND, "{name}: {r}");
+        assert!(question(&app).contains(note), "{name}: {}", question(&app));
+        assert_eq!(runs_on_ok(&app), "document.exportSelection", "{name}");
+        assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
+        ok(&mut app);
+        assert_eq!(read(&path), output(&mut app, "document.exportSelection", json!({"format": "dst"})), "{name}");
+        std::fs::remove_file(&other).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Export Selection with no format, the save panel picking the opened file: the format comes from
+/// its name, so a PES asks first and OK writes it, and a HUS is refused as a format VectorCraft
+/// doesn't write, never asked about (the check comes after the command's own).
+#[test]
+fn export_selection_picking_the_opened_file_asks_or_refuses_its_format() {
+    let d = dir("picked");
+    for (name, bytes, _) in cases() {
+        let mut app = app();
+        let path = opened(&mut app, &d, name, &bytes);
+        let picked = path.clone();
+        app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+        let r = app.run("document.exportSelection", json!({}));
+        if name.ends_with(".hus") {
+            let e = r.unwrap_err();
+            assert!(e.contains("can be opened but not written"), "{e}");
+            assert!(app.ui.dialog.is_none(), "{name}: not asked");
+            assert_eq!(read(&path), bytes, "{name}");
+            continue;
+        }
+        assert_eq!(r.unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(runs_on_ok(&app), "document.exportSelection", "{name}");
+        assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
+        ok(&mut app);
+        let written = read(&path);
+        assert!(written.starts_with(PES_MAGIC) && written != bytes, "{name}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save as PDF given the opened file's path asks first; so does the Save PDF dialog's OK (as
+/// Export As › PDF with Use Artboards and File › Save as PDF… open it), whose question stays open
+/// when the dialog closes, and OK writes the PDF; another file is written at once.
+#[test]
+fn save_as_pdf_over_the_opened_file_asks_first() {
+    let d = dir("pdf");
+    for (name, bytes, note) in cases() {
+        let mut app = app();
+        let path = opened(&mut app, &d, name, &bytes);
+        let other = path_in(&d, "other.pdf");
+        let r = app.run("file.export.pdf", json!({"path": other})).unwrap();
+        assert!(r.get("pending").is_none() && read(&other).starts_with(PDF_MAGIC), "{name}: another file is written at once: {r}");
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(runs_on_ok(&app), "file.export.pdf", "{name}");
+        // Cancel.
+        app.ui.dialog = None;
+        crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert!(question(&app).contains(note), "{name}: {}", question(&app));
+        assert_eq!(runs_on_ok(&app), "file.export.pdf", "{name}: the dialog's OK runs again");
+        assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
+        ok(&mut app);
+        assert!(read(&path).starts_with(PDF_MAGIC), "{name}");
+        std::fs::remove_file(&other).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save for Office Documents' dialog and Print to a PDF file, given the opened HUS's path, ask
+/// first, the dialog keeping the question open when it closes; OK writes them.
+#[test]
+fn save_for_office_and_print_to_a_file_ask_first() {
+    let d = dir("office-print");
+    let [(name, bytes, note), _] = cases();
+    let mut app = app();
+    let path = opened(&mut app, &d, name, &bytes);
+    let office = json!({"ppi": OFFICE_PPI, "transparent": false, "artboard": 0});
+    let mut fields = office.clone();
+    fields["path"] = json!(path);
+    app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert!(question(&app).contains(note), "{}", question(&app));
+    assert_eq!(runs_on_ok(&app), "document.exportForOffice");
+    assert_eq!(read(&path), bytes, "nothing is written before OK");
+    ok(&mut app);
+    assert_eq!(read(&path), output(&mut app, "document.exportForOffice", office));
+    // Print… to a PDF file, over the HUS again (the document still came from it).
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(app.run("file.print", json!({"path": path})).unwrap()["pending"], dialogs::confirm::KIND);
+    assert!(question(&app).contains(note), "{}", question(&app));
+    assert_eq!(runs_on_ok(&app), "file.print");
+    assert_eq!(read(&path), bytes, "nothing is printed before OK");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Export As › PDF with Use Artboards and Export As › Text, the save panel picking the file the
+/// document was opened from: the dialog each opens (Save PDF, Text Export Options) asks first on
+/// OK and keeps the question open, and OK writes the file. As in upstream's own test of Save As,
+/// the document is a new one marked as if opening the file had left something out.
+#[test]
+fn export_as_pdf_with_artboards_and_text_ask_first() {
+    let d = dir("export-as");
+    for (format, name, kind, again) in [("pdf", "opened.pdf", "savePdf", "file.export.pdf"), ("txt", "opened.txt", TEXT_EXPORT, "document.export")] {
+        let mut app = app();
+        app.run("file.new", json!({"width": 100, "height": 100, "artboards": 1})).unwrap();
+        app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+        let path = path_in(&d, name);
+        std::fs::write(&path, b"as opened").unwrap();
+        let st = app.session.doc_mut().unwrap();
+        st.imported_from = Some(path.clone());
+        st.import_losses = vec!["hidden type".into()];
+        let picked = path.clone();
+        app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+        app.run("file.exportAs", json!({"format": format, "useArtboards": format == "pdf"})).unwrap();
+        // Export As's OK: the save panel, then the format's dialog.
+        dialogs::confirm(&mut app).unwrap();
+        assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(kind), "{format}");
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{format}");
+        assert!(question(&app).contains("“hidden type”"), "{format}: {}", question(&app));
+        assert_eq!(runs_on_ok(&app), again, "{format}");
+        assert_eq!(read(&path), b"as opened", "{format}: nothing is written before OK");
+        ok(&mut app);
+        assert_ne!(read(&path), b"as opened", "{format}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Over the control channel each route given the opened HUS's path is refused in the engine's own
+/// words, as `document.export` is there, and opens no question; so is the Text Export Options
+/// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file, and so does an agent's
+/// OK on a question the person was asked.
+#[test]
+fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
+    let d = dir("control");
+    let (mut app, tx) = controlled();
+    let bytes = hus_file();
+    let path = opened(&mut app, &d, "design.hus", &bytes);
+    let routes = [
+        ("document.exportSelection", json!({"format": "dst"})),
+        ("file.export.pdf", json!({})),
+        ("document.exportForOffice", json!({"ppi": OFFICE_PPI})),
+        ("file.print", json!({})),
+    ];
+    for (command, mut params) in routes {
+        params["path"] = json!(path);
+        let r = request(&mut app, &tx, "engine.execute", json!({"command": command, "params": params}));
+        let e = r["error"].as_str().unwrap_or_default();
+        assert!(r["ok"] == false && e.contains(NOT_WRITTEN_AGAIN) && e.contains("acknowledgeLoss: true"), "{command}: {r}");
+        assert!(e.contains(&format!("`{command}`")), "{command}: the refusal names the command sent: {e}");
+        assert!(app.ui.dialog.is_none(), "{command}: no question for an agent");
+        assert_eq!(read(&path), bytes, "{command}: untouched");
+    }
+    // Text Export writes the document's type: some to write.
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let fields = json!({"format": "txt", "path": path, "encoding": "utf8", "lineEndings": "lf", "selectionOnly": false});
+    app.ui.dialog = Some(Dialog::new(TEXT_EXPORT, fields));
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains(NOT_WRITTEN_AGAIN)), "{r}");
+    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(TEXT_EXPORT), "the dialog stays open");
+    app.ui.dialog = None;
+    assert_eq!(read(&path), bytes, "untouched");
+    app.run("select.all", json!({})).unwrap();
+    let params = json!({"path": path, "format": "dst", "acknowledgeLoss": true});
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "document.exportSelection", "params": params}));
+    assert!(r["ok"] == true && read(&path) != bytes, "{r}");
+    // The HUS back; the person asked, an agent answers OK.
+    std::fs::write(&path, &bytes).unwrap();
+    assert_eq!(app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap()["pending"], dialogs::confirm::KIND);
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["ok"] == true && read(&path) != bytes, "{r}");
+    std::fs::remove_dir_all(d).ok();
+}

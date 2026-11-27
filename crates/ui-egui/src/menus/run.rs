@@ -130,9 +130,9 @@ fn run_ui_part1(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result<
         "file.saveAs" => io::save(app, SaveMode::SaveAs, p, true),
         "file.saveCopy" => io::save(app, SaveMode::Copy, p, true),
         "file.saveAsTemplate" => io::save(app, SaveMode::Template, p, true),
-        "document.exportSelection" => {
-            io::save_command_output(app, id, "png", if p.is_object() { p.clone() } else { json!({}) }).map(|p| json!({"path": p}))
-        }
+        // VectorCraft Stitch: `{path}`, or `{pending}` while the question before writing over the
+        // opened file asks.
+        "document.exportSelection" => io::save_command_output(app, id, "png", if p.is_object() { p.clone() } else { json!({}) }),
         // Bytes sent by an agent go straight to the engine; a path or nothing opens it here.
         "file.newFromTemplate" if p.get("dataBase64").is_none() => io::new_from_template(app, s("path")),
         "file.revert" if p.get("confirmed").and_then(Value::as_bool) != Some(true) => io::ask_revert(app),
@@ -874,7 +874,9 @@ fn run_ui_part11(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
         "ui.pdfPresetDialog" => crate::dialogs::open_pdf_preset(app, p),
         // Save for Office Documents…: its dialog; with options, pick the file (or write `path`).
         "document.exportForOffice" if p.as_object().is_none_or(|o| o.is_empty()) => crate::dialogs::office_export::open(app),
-        "document.exportForOffice" => io::save_command_output(app, id, "png", p.clone()).map(|path| json!({ "path": path })),
+        // VectorCraft Stitch: `{path}`, or `{pending}` while the question before writing over the
+        // opened file asks.
+        "document.exportForOffice" => io::save_command_output(app, id, "png", p.clone()),
         "ui.dxfOptionsDialog" if app.session.active().is_none() => Err("no document".into()),
         "ui.dxfOptionsDialog" => {
             crate::dialogs::dxf_options::open(app, p);

@@ -961,7 +961,9 @@ fn is_loss(note: &str) -> bool {
 /// it left something out (hidden text, art or layers), or when VectorCraft can't write that file
 /// again as it is (a SEW's or HUS's own format, which isn't written), unless `p` has
 /// `acknowledgeLoss: true`. Another name keeps the original file, with all it has.
-pub(crate) fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &Value, cmd: &str) -> Result<()> {
+// VectorCraft Stitch: public, so that the interface's routes that write a command's bytes
+// themselves refuse an agent's request in these words too (`ui-egui`'s `ask_or_refuse_losing`).
+pub fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &Value, cmd: &str) -> Result<()> {
     let Some(losses) = overwrite_losses(st, target, p) else { return Ok(()) };
     let what = losses_summary(losses);
     // VectorCraft Stitch: a file of a format VectorCraft reads but doesn't write (SEW, HUS) can't

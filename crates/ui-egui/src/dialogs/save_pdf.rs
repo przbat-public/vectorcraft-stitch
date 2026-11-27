@@ -139,7 +139,9 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         Some(mode) => io::save_pdf(app, mode, params(d)),
         None => io::export_pdf(app, params(d)),
     };
-    if r.is_ok() {
+    // VectorCraft Stitch (upstream's e2ddeae50 has this line too): a question the write asked
+    // (replace the file the document was opened from?) stays open.
+    if r.is_ok() && app.ui.dialog.as_ref().is_some_and(|o| o.kind == KIND) {
         app.ui.dialog = None;
     }
     r

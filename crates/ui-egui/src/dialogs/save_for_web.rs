@@ -128,7 +128,11 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         return Ok(json!({ "remembered": true }));
     }
     let r = save(app, p)?;
-    app.ui.dialog = None;
+    // VectorCraft Stitch: a question the write asked (replace the file the document was opened
+    // from?) stays open, as Save PDF's does.
+    if app.ui.dialog.as_ref().is_some_and(|o| o.kind == KIND) {
+        app.ui.dialog = None;
+    }
     Ok(r)
 }
 
@@ -156,6 +160,12 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
     }
     let ext = if s.output == WebOutput::Html { "html" } else { s.format.ext() };
     let path = io::target_path(app, path, ext)?;
+    // VectorCraft Stitch: not over the file the document was opened from when that loses
+    // something, unasked: the person is asked, the question's OK running `file.saveForWeb` again
+    // with `acknowledgeLoss` (which `document.exportForWeb` reads), and an agent is refused.
+    if let Some(r) = io::ask_or_refuse_losing(app, &path, "file.saveForWeb", &p)? {
+        return Ok(r);
+    }
     if let Some(o) = p.as_object_mut() {
         o.insert("path".into(), json!(path));
     }

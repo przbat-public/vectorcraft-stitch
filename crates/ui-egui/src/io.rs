@@ -21,8 +21,8 @@ pub use export::{EXPORT_CANCELLED, cancel_exports, export, export_for_screens, e
 pub(crate) use export::{
     export_files, exported_with_notes, file_url, open_in_app, open_original, reveal_path, run_to_file, save_command_output_named,
 };
-// VectorCraft Stitch: what `run_to_file` did (written, or asked about first).
-pub(crate) use export::ToFile;
+// VectorCraft Stitch: what `run_to_file` did (written, or asked about first), and its check.
+pub(crate) use export::{ToFile, ask_or_refuse_losing};
 pub(crate) use open::report_installed;
 pub(crate) use open::{EXPORT_PRESETS, import_presets, open_with_on, opened};
 pub use open::{

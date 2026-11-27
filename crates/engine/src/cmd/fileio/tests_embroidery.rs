@@ -468,6 +468,35 @@ fn writing_over_an_opened_hus_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// What a PNG file starts with.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG";
+
+/// Save for Web given the file an opened HUS came from is refused until the loss is acknowledged,
+/// as `document.export` is, in the same words, and the file is left as it was; another file is
+/// written without asking, and with `acknowledgeLoss` the image replaces the HUS.
+#[test]
+fn save_for_web_over_an_opened_hus_is_refused() {
+    use vectorcraft_testkit::machine_files::{Lzh, hus};
+    let d = std::env::temp_dir().join(format!("vc-embroidery-hus-web-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let records: Vec<(u8, i8, i8)> = (0..20).map(|i| (0x80, 10, if i % 2 == 0 { 20 } else { -20 })).chain([(0x90, 0, 0)]).collect();
+    let bytes = hus(&records, &[3], b"web\0\0\0\0\0", &Lzh::default());
+    let path = d.join("design.hus");
+    std::fs::write(&path, &bytes).unwrap();
+    let (path, other) = (path.to_string_lossy().to_string(), d.join("design.png").to_string_lossy().to_string());
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": path})).unwrap();
+    s.execute("document.exportForWeb", &json!({"path": other, "format": "png24"})).expect("another file isn't asked about");
+    assert!(std::fs::read(&other).unwrap().starts_with(PNG_SIGNATURE));
+    let e = s.execute("document.exportForWeb", &json!({"path": path, "format": "png24"})).unwrap_err().to_string();
+    assert!(e.contains(&format!("VectorCraft can't write it again as it is (“{}”)", super::embroidery::NOT_WRITTEN_NOTE)), "{e}");
+    assert!(e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(&path).unwrap(), bytes, "untouched");
+    s.execute("document.exportForWeb", &json!({"path": path, "format": "png24", "acknowledgeLoss": true})).unwrap();
+    assert!(std::fs::read(&path).unwrap().starts_with(PNG_SIGNATURE));
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A HUS cut short in its last stream, or a SEW cut inside its records, opens as far as it goes,
 /// saying that the file ends early, and an export over the file then names that too; a whole one
 /// opens without it (the project owner's choice, 2026-11-26).

@@ -1,11 +1,11 @@
 //! Writing a command's output over the file the document was opened from (VectorCraft Stitch).
 //! The interface's routes that write the bytes themselves (Export Selection, Save as PDF and the
 //! Save PDF dialog Export As › PDF with Use Artboards opens, Save for Office Documents, Export As ›
-//! Text and Print to a file) ask first, as Save As and Export As do, when writing over that file
-//! loses something: an opened HUS, which VectorCraft doesn't write, or a PES whose opening left its
-//! own section out. The file is left as it was until OK, which writes it. Over the control channel
-//! they are refused in the engine's own words, as `document.export` is there, unless the request
-//! says `acknowledgeLoss: true`.
+//! Text and Print to a file), and Save for Web, whose files the engine writes, ask first, as Save
+//! As and Export As do, when writing over that file loses something: an opened HUS, which
+//! VectorCraft doesn't write, or a PES whose opening left its own section out. The file is left as
+//! it was until OK, which writes it. Over the control channel they are refused in the engine's own
+//! words, as `document.export` is there, unless the request says `acknowledgeLoss: true`.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -33,6 +33,8 @@ const PEC_POSITION: std::ops::Range<usize> = 8..12;
 const PDF_MAGIC: &[u8] = b"%PDF-";
 /// What a PES file starts with.
 const PES_MAGIC: &[u8] = b"#PES";
+/// What a PNG file starts with.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG";
 /// Save for Office Documents' resolution in the tests, pixels per inch (its smallest choice).
 const OFFICE_PPI: u32 = 72;
 /// The kind of the Text Export Options dialog (`dialogs/text_export.rs`, a private module).
@@ -297,6 +299,36 @@ fn export_as_pdf_with_artboards_and_text_ask_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
+/// question open when it closes), and OK writes the image; another file is written at once.
+#[test]
+fn save_for_web_over_the_opened_file_asks_first() {
+    let d = dir("web");
+    for (name, bytes, note) in cases() {
+        let mut app = app();
+        let path = opened(&mut app, &d, name, &bytes);
+        let other = path_in(&d, "other.png");
+        let r = app.run("file.saveForWeb", json!({"path": other, "format": "png24"})).unwrap();
+        assert!(r.get("pending").is_none() && read(&other).starts_with(PNG_SIGNATURE), "{name}: another file is written at once: {r}");
+        assert_eq!(app.run("file.saveForWeb", json!({"path": path, "format": "png24"})).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(runs_on_ok(&app), "file.saveForWeb", "{name}");
+        // Cancel.
+        app.ui.dialog = None;
+        crate::dialogs::save_for_web::open(&mut app).unwrap();
+        let fields = &mut app.ui.dialog.as_mut().unwrap().fields;
+        fields.insert("path".into(), json!(path));
+        fields.insert("format".into(), json!("png24"));
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert!(question(&app).contains(note), "{name}: {}", question(&app));
+        assert_eq!(runs_on_ok(&app), "file.saveForWeb", "{name}: the dialog's Save… runs again");
+        assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
+        ok(&mut app);
+        assert!(read(&path).starts_with(PNG_SIGNATURE), "{name}");
+        std::fs::remove_file(&other).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
 /// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file, and so does an agent's
@@ -312,6 +344,8 @@ fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
         ("file.export.pdf", json!({})),
         ("document.exportForOffice", json!({"ppi": OFFICE_PPI})),
         ("file.print", json!({})),
+        ("file.saveForWeb", json!({"format": "png24"})),
+        ("document.exportForWeb", json!({"format": "png24"})),
     ];
     for (command, mut params) in routes {
         params["path"] = json!(path);

@@ -39,6 +39,12 @@ const PNG_SIGNATURE: &[u8] = b"\x89PNG";
 const OFFICE_PPI: u32 = 72;
 /// The kind of the Text Export Options dialog (`dialogs/text_export.rs`, a private module).
 const TEXT_EXPORT: &str = "txtOptions";
+/// The kind of the Print dialog (`dialogs/print.rs`, whose kind is the dialogs' own).
+const PRINT_DIALOG: &str = "print";
+/// What a file marked as opened holds before anything writes over it.
+const AS_OPENED: &[u8] = b"as opened";
+/// The note a document marked as opened carries, as if opening its file had left text out.
+const HIDDEN_TYPE: &str = "hidden type";
 /// The engine's words when it refuses to write over a file VectorCraft can't write again.
 const NOT_WRITTEN_AGAIN: &str = "VectorCraft can't write it again as it is";
 
@@ -126,6 +132,22 @@ fn opened(app: &mut VectorcraftApp, d: &Path, name: &str, bytes: &[u8]) -> Strin
     std::fs::write(&path, bytes).unwrap();
     crate::io::open_path(app, &path).unwrap();
     app.run("select.all", json!({})).unwrap();
+    path
+}
+
+/// A new document in `app`, marked as if it had been opened from `name` in `d` and opening it had
+/// left something out (as upstream's own test of Save As marks one), the file holding [`AS_OPENED`],
+/// and the save panel answering that file → its path. For the routes whose save panel can only pick
+/// a name of the route's own format (a PDF), where a HUS or PES name can't be picked.
+fn marked_as_opened(app: &mut VectorcraftApp, d: &Path, name: &str) -> String {
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 1})).unwrap();
+    let path = path_in(d, name);
+    std::fs::write(&path, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(path.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    let picked = path.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
     path
 }
 
@@ -276,26 +298,38 @@ fn export_as_pdf_with_artboards_and_text_ask_first() {
     let d = dir("export-as");
     for (format, name, kind, again) in [("pdf", "opened.pdf", "savePdf", "file.export.pdf"), ("txt", "opened.txt", TEXT_EXPORT, "document.export")] {
         let mut app = app();
-        app.run("file.new", json!({"width": 100, "height": 100, "artboards": 1})).unwrap();
+        let path = marked_as_opened(&mut app, &d, name);
         app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
-        let path = path_in(&d, name);
-        std::fs::write(&path, b"as opened").unwrap();
-        let st = app.session.doc_mut().unwrap();
-        st.imported_from = Some(path.clone());
-        st.import_losses = vec!["hidden type".into()];
-        let picked = path.clone();
-        app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
         app.run("file.exportAs", json!({"format": format, "useArtboards": format == "pdf"})).unwrap();
         // Export As's OK: the save panel, then the format's dialog.
         dialogs::confirm(&mut app).unwrap();
         assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(kind), "{format}");
         assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{format}");
-        assert!(question(&app).contains("“hidden type”"), "{format}: {}", question(&app));
+        assert!(question(&app).contains(HIDDEN_TYPE), "{format}: {}", question(&app));
         assert_eq!(runs_on_ok(&app), again, "{format}");
-        assert_eq!(read(&path), b"as opened", "{format}: nothing is written before OK");
+        assert_eq!(read(&path), AS_OPENED, "{format}: nothing is written before OK");
         ok(&mut app);
-        assert_ne!(read(&path), b"as opened", "{format}");
+        assert_ne!(read(&path), AS_OPENED, "{format}");
     }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// File › Print… with Print to File (its Printer list's PDF File, chosen when there is no print
+/// service), the save panel picking the file the document was opened from: after Print the question
+/// is the open dialog and the file is untouched, and OK writes the PDF and leaves no dialog.
+#[test]
+fn print_to_a_file_from_its_dialog_asks_first() {
+    let d = dir("print-dialog");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    app.run("file.print", json!({})).unwrap();
+    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(PRINT_DIALOG));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert!(question(&app).contains(HIDDEN_TYPE), "{}", question(&app));
+    assert_eq!(runs_on_ok(&app), "file.print");
+    assert_eq!(read(&path), AS_OPENED, "nothing is printed before OK");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC));
     std::fs::remove_dir_all(d).ok();
 }
 

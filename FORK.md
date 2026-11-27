@@ -748,8 +748,9 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
   both sides changed comes back twice: keep the newer (the i18n tests fail on a broken row).
 - **`crates/engine/src/cmd/fileio/formats.rs`:** `UNASSOCIATED_EXTS` is a union of both sides' lists
   (taking either alone would associate the embroidery extensions with the app, or drop upstream's
-  new ones), with both sides' reasons in its comment; the eight embroidery rows close `FORMATS`, and
-  their extensions follow upstream's in `OPEN_EXTS` and `PLACE_EXTS`. In the param docs of
+  new ones), with both sides' reasons in its comment; the ten embroidery rows close `FORMATS`
+  (the eight written, then SEW and HUS, which are only read), and their extensions follow
+  upstream's in `OPEN_EXTS` and `PLACE_EXTS`. In the param docs of
   `document.serialize`, `document.export` and `document.exportSelection` (`fileio/commands.rs`),
   take upstream's text and add `|dst|tap|t01|exp|pes|pec|jef|vp3` to its format list again. The
   fork's `pub(crate) mod embroidery` and `mod tests_embroidery` are declared in `fileio.rs`.

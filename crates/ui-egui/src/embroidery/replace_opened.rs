@@ -14,12 +14,17 @@
 //! nothing, which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save
 //! for Office Documents, Text Export Options, Print, Save for Web), with the options it had.
 //!
+//! The keyboard stays in it: Cancel has it when it shows, Tab and Shift+Tab go round its buttons
+//! only (it is egui's modal layer), and when it closes the keyboard goes back to the control that
+//! had it ([`end_frame`]).
+//!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
 //!
 //! Fields: `message` (the heading), `detail` (what writing over the file loses), `path` (the file),
 //! `__command` and `__params` (the route OK runs again: its params with `acknowledgeLoss`, and with
-//! `path` unless it is Save), `__shown` and `__armed` ([`armed`]), `__saveAs` (Save As… pressed).
+//! `path` unless it is Save), `__shown` and `__armed` ([`armed`]), `__saveAs` (Save As… pressed),
+//! `__focused` (Cancel was given the keyboard).
 
 use serde_json::{Value, json};
 
@@ -110,6 +115,59 @@ const BUTTON_CORNER: u8 = 6;
 /// How much of the error colour a destructive button shows while hovered: a shade darker.
 const HOVER_SHADE: f32 = 0.85;
 
+/// The field that says Cancel was given the keyboard.
+const FOCUSED: &str = "__focused";
+/// The ring around the button that has the keyboard: its width and its gap from the button, points.
+const RING_WIDTH: f32 = 2.0;
+const RING_GAP: f32 = 2.0;
+
+/// Where egui's memory keeps the control that had the keyboard when the question showed, and the
+/// question's layer: `(Option<egui::Id>, egui::LayerId)`.
+fn focus_back_id() -> egui::Id {
+    egui::Id::unique("replace-opened-focus-back")
+}
+
+/// Each frame, after the dialogs: once the question has closed, the keyboard goes back to the
+/// control that had it when the question showed (a dialog shown again in its place gives it to its
+/// first field next, as dialogs do when they open). Not while the question's window is still egui's
+/// modal layer, as it is for a frame after it closes: the controls behind it drop the keyboard then.
+pub(crate) fn end_frame(app: &VectorcraftApp, ctx: &egui::Context) {
+    if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
+        return;
+    }
+    let Some((back, layer)) = ctx.data_mut(|m| m.get_temp::<(Option<egui::Id>, egui::LayerId)>(focus_back_id())) else { return };
+    if ctx.memory(|m| m.top_modal_layer()) == Some(layer) {
+        return;
+    }
+    ctx.data_mut(|m| m.remove::<(Option<egui::Id>, egui::LayerId)>(focus_back_id()));
+    if let Some(back) = back {
+        ctx.memory_mut(|m| m.request_focus(back));
+    }
+}
+
+/// The question keeps the keyboard in this frame: its window is egui's modal layer, so that Tab and
+/// Shift+Tab go round its buttons and nothing behind it takes the keyboard or a click; when it first
+/// shows, what has the keyboard is kept for [`end_frame`] → whether Cancel is to take the keyboard.
+fn keep_keyboard(ui: &egui::Ui, d: &mut Dialog) -> bool {
+    ui.ctx().memory_mut(|m| m.set_modal_layer(ui.layer_id()));
+    if d.bool(FOCUSED) {
+        return false;
+    }
+    d.fields.insert(FOCUSED.into(), json!(true));
+    let before = ui.ctx().memory(|m| m.focused());
+    ui.ctx().data_mut(|m| m.insert_temp(focus_back_id(), (before, ui.layer_id())));
+    true
+}
+
+/// A ring around `r` while it has the keyboard.
+fn ringed(ui: &egui::Ui, r: &egui::Response) {
+    if r.has_focus() {
+        let t = Tokens::get(ui.ctx());
+        let corner = egui::CornerRadius::same(BUTTON_CORNER.saturating_add(2));
+        ui.painter().rect_stroke(r.rect.expand(RING_GAP), corner, egui::Stroke::new(RING_WIDTH, t.accent), egui::StrokeKind::Outside);
+    }
+}
+
 /// The button that replaces the file, in the destructive style: the error colour with white words,
 /// never the accent of a routine OK.
 fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
@@ -133,6 +191,7 @@ fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogAction {
     ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })));
     let armed = armed(ui, d);
+    let focus_cancel = keep_keyboard(ui, d);
     let detail = d.str("detail");
     if !detail.is_empty() {
         ui.label(egui::RichText::new(detail).color(Tokens::get(ui.ctx()).text));
@@ -151,6 +210,10 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
                 Answer::SaveAs => widgets::secondary_button(ui, "Save As…"),
                 Answer::Cancel => widgets::secondary_button(ui, "Cancel"),
             };
+            if answer == Answer::Cancel && focus_cancel {
+                r.request_focus();
+            }
+            ringed(ui, &r);
             if r.clicked() && armed {
                 pressed = Some(answer);
             }

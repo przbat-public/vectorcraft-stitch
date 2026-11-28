@@ -755,6 +755,58 @@ fn the_question_s_buttons_follow_the_platform_s_order() {
     assert_eq!(order(false), [Answer::SaveAs, Answer::Cancel, Answer::Replace], "macOS and Linux");
 }
 
+/// Tab, or Shift+Tab (`back`).
+fn tab(back: bool) -> egui::Event {
+    let modifiers = if back { egui::Modifiers::SHIFT } else { egui::Modifiers::NONE };
+    egui::Event::Key { key: egui::Key::Tab, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+/// The node of the widget that has the keyboard.
+fn focused(f: &Frames) -> Option<NodeId> {
+    f.ctx.memory(|m| m.focused()).map(|id| id.accesskit_id())
+}
+
+/// The keyboard stays in the question: Cancel has it when the question shows, Tab and Shift+Tab go
+/// round its three buttons only, never to the app's controls behind it, Space on Cancel closes it
+/// once armed, writing nothing, and the keyboard goes back to the control that had it before.
+#[test]
+fn the_keyboard_stays_in_the_question() {
+    let d = dir("focus");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    // A control of the app has the keyboard: the first button in its accessibility tree.
+    let nodes = f.next(&mut app, vec![]);
+    let (control, _) = nodes.iter().find(|(_, n)| n.role() == Role::Button).expect("a button in the app");
+    let control = *control;
+    f.next(&mut app, vec![focus(control)]);
+    f.next(&mut app, vec![]);
+    assert_eq!(focused(&f), Some(control));
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let buttons = [REPLACE_ANYWAY, SAVE_AS, "Cancel"].map(|label| button(&nodes, label).0);
+    assert_eq!(focused(&f), Some(buttons[2]), "Cancel has the keyboard");
+    let mut stops = vec![];
+    for back in [false, false, false, true, true, true] {
+        f.next(&mut app, vec![tab(back)]);
+        f.next(&mut app, vec![]);
+        stops.push(focused(&f));
+    }
+    assert!(stops.iter().all(|s| s.is_some_and(|s| buttons.contains(&s))), "only the question's buttons: {stops:?}");
+    assert!(buttons.iter().all(|b| stops.contains(&Some(*b))), "each of them: {stops:?}");
+    f.next(&mut app, vec![focus(buttons[2])]);
+    let wait = f.double_click();
+    f.after(&mut app, wait);
+    f.next(&mut app, vec![key(egui::Key::Space, true)]);
+    f.next(&mut app, vec![key(egui::Key::Space, false)]);
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "Space on Cancel closes it");
+    assert_eq!(read(&path), AS_OPENED, "writing nothing");
+    f.next(&mut app, vec![]);
+    assert_eq!(focused(&f), Some(control), "the keyboard back where it was");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
 /// question open when it closes), and OK writes the image; another file is written at once.
 #[test]

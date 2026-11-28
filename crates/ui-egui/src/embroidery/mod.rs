@@ -165,11 +165,13 @@ pub fn canvas_controls(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     editing::show(app, ui, below);
 }
 
-/// The fork's work at the frame's end: a click on the status bar's counters acted on, then what
-/// the frame asked of the stitch preview planned.
+/// The fork's work at the frame's end: a click on the status bar's counters acted on, what the frame
+/// asked of the stitch preview planned, and the keyboard given back once the question before writing
+/// over the opened file has closed.
 pub fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     counters::act(app);
     stitch_preview::schedule(app, ctx);
+    replace_opened::end_frame(app, ctx);
 }
 
 /// The longest a window capture (`ui.screenshot`) waits for the stitch view to be drawn for the

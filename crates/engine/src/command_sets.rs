@@ -57,11 +57,18 @@ const REPLAY_ONLY: [(&str, &str); 26] = [
     ("command.batch", "artboard"),
 ];
 
+/// VectorCraft Stitch: params that answer a question for the moment they are given, whatever the
+/// command: `acknowledgeLoss`, the yes to writing over the file the document was opened from
+/// although that loses something. The journal keeps them, so that a replay does what was done; an
+/// action leaves them out, so that playing it later, over another opened file, asks again.
+const ANSWERS: [&str; 1] = ["acknowledgeLoss"];
+
 /// `p`, the params of command `id`, without its [`REPLAY_ONLY`] values (a batch: its steps').
+// VectorCraft Stitch: and without the [`ANSWERS`], for every command.
 pub(crate) fn strip_replay_only(id: &str, p: &mut Value) {
     let strip = |id: &str, p: &mut Value| {
         if let Value::Object(m) = p {
-            m.retain(|k, _| !REPLAY_ONLY.iter().any(|&(c, key)| c == id && key == k));
+            m.retain(|k, _| !ANSWERS.contains(&k.as_str()) && !REPLAY_ONLY.iter().any(|&(c, key)| c == id && key == k));
         }
     };
     strip(id, p);

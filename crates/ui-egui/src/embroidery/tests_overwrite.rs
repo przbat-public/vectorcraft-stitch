@@ -677,6 +677,36 @@ fn a_name_completed_to_the_opened_file_asks_one_question() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// An action recorded while the person answered OK to the question keeps no yes: Text Export over
+/// the opened file runs `document.export` again with the path and `acknowledgeLoss`, which the
+/// journal keeps and an action leaves out, so that the step played again over that file is refused.
+#[test]
+fn an_action_recorded_through_the_question_keeps_no_yes() {
+    let d = dir("action");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.txt");
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let start = app.session.journal.len();
+    let fields = json!({"format": "txt", "path": path, "encoding": "utf8", "lineEndings": "lf", "selectionOnly": false});
+    app.ui.dialog = Some(Dialog::new(TEXT_EXPORT, fields));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    ok(&mut app);
+    assert_ne!(read(&path), AS_OPENED, "OK wrote");
+    let journal = app.session.journal.since(start).to_vec();
+    assert!(journal.iter().any(|(id, p)| id == "document.export" && p["acknowledgeLoss"] == true), "the journal keeps the yes: {journal:?}");
+    // Text Export runs it first without the path (it writes the bytes itself), then OK with it.
+    let steps = app.session.journal_for_action(start);
+    let found = steps.iter().find(|(id, p)| id == "document.export" && p["path"] == json!(path));
+    let (_, export) = found.unwrap_or_else(|| panic!("the export over the file recorded: {steps:?}"));
+    assert!(export.get("acknowledgeLoss").is_none(), "an action doesn't: {export}");
+    // The step played again over the file as it was opened: refused, the file untouched.
+    std::fs::write(&path, AS_OPENED).unwrap();
+    let e = app.session.execute("document.export", export).unwrap_err().to_string();
+    assert!(e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
 /// question open when it closes), and OK writes the image; another file is written at once.
 #[test]

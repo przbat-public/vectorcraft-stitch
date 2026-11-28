@@ -1119,3 +1119,40 @@ fn a_failed_preview_is_not_journaled_at_commit() {
     s.commit_interaction().unwrap();
     assert_eq!(s.journal.len(), journal);
 }
+
+/// VectorCraft Stitch: a yes to writing over the file the document was opened from is the person's,
+/// for that moment. An action never keeps `acknowledgeLoss`, whatever the command and in a batch's
+/// steps too, so that playing it later, over another opened file, asks again; the journal keeps
+/// it, so that a replay does what was done.
+#[test]
+fn an_action_never_keeps_a_yes_to_writing_over_the_opened_file() {
+    let d = std::env::temp_dir().join(format!("vc-journal-yes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
+    s.execute("select.all", &json!({})).unwrap();
+    let start = s.journal.len();
+    let yes = |path: &str, format: &str| json!({"path": path, "format": format, "acknowledgeLoss": true});
+    let steps = [
+        ("document.export", yes(&at("a.svg"), "svg")),
+        ("document.exportSelection", yes(&at("b.svg"), "svg")),
+        ("file.saveAs", json!({"path": at("c.vectorcraft"), "acknowledgeLoss": true})),
+        ("document.save", json!({"acknowledgeLoss": true})),
+        ("command.batch", json!({"commands": [{"command": "document.export", "params": yes(&at("e.svg"), "svg")}]})),
+    ];
+    for (id, p) in &steps {
+        s.execute(id, p).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+    let kept = |p: &serde_json::Value| {
+        p.get("acknowledgeLoss").is_some()
+            || p["commands"].as_array().is_some_and(|steps| steps.iter().any(|step| step["params"].get("acknowledgeLoss").is_some()))
+    };
+    let journal: Vec<&str> = s.journal.since(start).iter().filter(|(_, p)| kept(p)).map(|(id, _)| id.as_str()).collect();
+    assert_eq!(journal, steps.iter().map(|(id, _)| *id).collect::<Vec<_>>(), "the journal keeps the yes");
+    let action = s.journal_for_action(start);
+    assert_eq!(action.len(), steps.len());
+    assert!(action.iter().all(|(_, p)| !kept(p)), "an action never does: {action:?}");
+    std::fs::remove_dir_all(d).ok();
+}

@@ -161,7 +161,10 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
     let ext = if s.output == WebOutput::Html { "html" } else { s.format.ext() };
     // VectorCraft Stitch: whether the save panel picks the path: the person chose it then.
     let from_panel = path.is_none();
-    let path = io::target_path(app, path, ext)?;
+    let path = crate::embroidery::replace_opened::picking(app, |app| io::target_path(app, path, ext))?;
+    if from_panel && let Some(o) = p.as_object_mut() {
+        o.remove("acknowledgeLoss");
+    }
     // VectorCraft Stitch: the file this export writes under the name it was given (the lone image
     // at `path`, or the HTML page beside it: `webexport::named_file`) not over the file the document
     // was opened from when that loses something, unasked: the person is asked when they chose the

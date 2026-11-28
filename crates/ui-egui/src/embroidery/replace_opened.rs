@@ -105,6 +105,55 @@ pub(crate) fn choose_save_as(app: &mut VectorcraftApp) -> DialogResult {
     crate::dialogs::confirm(app)
 }
 
+/// The field of an options dialog that a save panel opened (Export As › PDF with Use Artboards and
+/// › Text) holding the path the person picked there: the dialog's OK runs the route with it as a
+/// pick, not as a path given by whoever presses OK ([`with_picked`]).
+pub(crate) const PICKED: &str = "__picked";
+
+/// Mark the dialog open now as opened with `path`, which the person picked in a save panel.
+pub(crate) fn mark_picked(app: &mut VectorcraftApp, path: &str) {
+    if let Some(d) = app.ui.dialog.as_mut() {
+        d.fields.insert(PICKED.into(), json!(path));
+    }
+}
+
+/// Run `route`, the OK of dialog `d`, with its `path` taken as the person's pick when the dialog
+/// was opened with it from a save panel ([`mark_picked`]) and it is unchanged: the person who chose
+/// it is asked, whoever presses OK.
+pub(crate) fn with_picked<R>(app: &mut VectorcraftApp, d: &Dialog, route: impl FnOnce(&mut VectorcraftApp) -> R) -> R {
+    let path = d.str("path");
+    let picked = (!path.is_empty() && d.str(PICKED) == path).then_some(path);
+    picked_while(app, picked, route)
+}
+
+/// Run `route` with `path` taken as picked in a save panel (none: as given).
+fn picked_while<R>(app: &mut VectorcraftApp, path: Option<String>, route: impl FnOnce(&mut VectorcraftApp) -> R) -> R {
+    let was = std::mem::replace(&mut app.embroidery.picked_path, path);
+    let r = route(app);
+    app.embroidery.picked_path = was;
+    r
+}
+
+/// Was `path` picked by the person in a save panel, so that they are asked about it?
+pub(crate) fn was_picked(app: &VectorcraftApp, path: &str) -> bool {
+    app.embroidery.picked_path.as_deref() == Some(path)
+}
+
+/// Run `pick`, a save panel's pick for a route that asks this question next when the name picked
+/// is the opened file: the panel's own question whether to replace that file is then left out, so
+/// that one question is asked (`io::save`'s `pick_finished`). Routes that don't ask keep it.
+pub(crate) fn picking<R>(app: &mut VectorcraftApp, pick: impl FnOnce(&mut VectorcraftApp) -> R) -> R {
+    let was = std::mem::replace(&mut app.embroidery.asks_next, true);
+    let r = pick(app);
+    app.embroidery.asks_next = was;
+    r
+}
+
+/// Does the route picking a name now ask this question next ([`picking`])?
+pub(crate) fn asks_next(app: &VectorcraftApp) -> bool {
+    app.embroidery.asks_next
+}
+
 /// The refusal of an agent's answer: it may only cancel the question.
 pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can answer this question; an agent can only cancel it";
 
@@ -454,7 +503,7 @@ fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
 fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending, d: &Dialog) -> DialogResult {
     q.shown = None;
     q.armed = false;
-    let path = match crate::io::pick_copy_name(app, &q.route.ext) {
+    let path = match picking(app, |app| crate::io::pick_copy_name(app, &q.route.ext)) {
         Ok(path) => path,
         Err(e) => {
             app.embroidery.replace = Some(q);
@@ -466,9 +515,12 @@ fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending, d: &Dialog) -> Dialo
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));
     }
-    rerun(app, crate::dialogs::parent(d), move |app| match command.as_str() {
-        "file.save" => app.run("file.saveAs", params),
-        "document.export" => crate::io::save_command_output(app, "document.export", &ext, params),
-        _ => app.run(&command, params),
+    // The name was picked in a panel: the route takes it so.
+    rerun(app, crate::dialogs::parent(d), move |app| {
+        picked_while(app, Some(path), |app| match command.as_str() {
+            "file.save" => app.run("file.saveAs", params),
+            "document.export" => crate::io::save_command_output(app, "document.export", &ext, params),
+            _ => app.run(&command, params),
+        })
     })
 }

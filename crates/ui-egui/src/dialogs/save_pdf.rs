@@ -137,7 +137,8 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     }
     let r = match SaveMode::of(&d.str("__save")) {
         Some(mode) => io::save_pdf(app, mode, params(d)),
-        None => io::export_pdf(app, params(d)),
+        // VectorCraft Stitch: a path Export As's panel picked stays the person's pick.
+        None => crate::embroidery::replace_opened::with_picked(app, d, |app| io::export_pdf(app, params(d))),
     };
     // VectorCraft Stitch (upstream's e2ddeae50 has this line too): a question the write asked
     // (replace the file the document was opened from?) stays open.

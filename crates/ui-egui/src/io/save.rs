@@ -91,9 +91,10 @@ fn pick_finished(app: &mut VectorcraftApp, pick: &FilePick, finish: impl Fn(&str
     let (picked, file_type) = crate::picks::save_with_type(app, pick).ok_or("cancelled")?;
     let path = finish(&picked, file_type.as_deref());
     // VectorCraft Stitch: not about the file the document was opened from when writing over it
-    // loses something: the route asks about that next, naming the loss, so one question is asked.
+    // loses something and the route asks about that next (`replace_opened::picking`), naming the
+    // loss, so one question is asked; routes that don't ask keep this question.
     if path != picked
-        && !loses_writing(app, &path)
+        && !(crate::embroidery::replace_opened::asks_next(app) && loses_writing(app, &path))
         && crate::picks::ask_to_replace(app, crate::picks::PickRequest::Save(pick.clone()), &picked, file_type.as_deref(), &path)
     {
         return Err("cancelled".into());
@@ -293,12 +294,17 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
         _ => fileio::save_filters(first.format.id),
     });
     let pick = FilePick { name: first.name.clone(), folder: first.folder.clone(), filters };
-    let picked = pick_finished(app, &pick, |picked, file_type| with_picked_type(picked, &first.name, file_type, first.format, mode))?;
+    // VectorCraft Stitch: a pick the question follows.
+    let picked = crate::embroidery::replace_opened::picking(app, |app| {
+        pick_finished(app, &pick, |picked, file_type| with_picked_type(picked, &first.name, file_type, first.format, mode))
+    })?;
     // The picked file type wins over a `format` param.
     let mut q = if p.is_object() { p.clone() } else { json!({}) };
     if let Some(o) = q.as_object_mut() {
         o.remove("format");
         o.insert("path".into(), json!(picked));
+        // VectorCraft Stitch: the person picked it, and is asked: a request's acknowledgeLoss goes.
+        o.remove("acknowledgeLoss");
     }
     let chosen = plan(app, mode, &acknowledged(&q))?;
     if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing(app, path, chosen.format.extensions[0], save_command(mode), &q)) {

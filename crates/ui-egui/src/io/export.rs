@@ -49,10 +49,16 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
         std::borrow::Cow::Owned(d) => std::sync::Arc::new(d),
     };
     let doc = fileio::titled_for_export(&doc, st.path.as_deref(), f.id).map_or(doc, std::sync::Arc::new);
-    let path = export_path(app, path, f)?;
+    // VectorCraft Stitch: picked in a save panel, the person is asked, a request's acknowledgeLoss
+    // dropped; a pick the question follows.
+    let from_panel = path.is_none();
+    let path = crate::embroidery::replace_opened::picking(app, |app| export_path(app, path, f))?;
     let mut again = params.clone();
     if let Some(o) = again.as_object_mut() {
         o.insert("format".into(), json!(f.id));
+        if from_panel {
+            o.remove("acknowledgeLoss");
+        }
     }
     if let Some(r) = ask_before_losing(app, &path, f.extensions[0], "file.exportAs", &again) {
         return Ok(r);
@@ -220,8 +226,13 @@ pub(crate) enum ToFile {
 // VectorCraft Stitch: `again`, and the question before writing over the opened file.
 pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: &str, mut params: Value) -> Result<ToFile, String> {
     let mut path = params.as_object_mut().and_then(|o| o.remove("path")).and_then(|p| p.as_str().map(str::to_string));
-    // VectorCraft Stitch: whether a save panel picks the path (below): the person chose it then.
-    let from_panel = path.is_none();
+    // VectorCraft Stitch: whether a save panel picks the path (below), or picked it before the
+    // dialog that runs this (Export As's own panel): the person chose it then, and is asked, a
+    // request's acknowledgeLoss dropped.
+    let from_panel = path.is_none() || path.as_deref().is_some_and(|p| crate::embroidery::replace_opened::was_picked(app, p));
+    if from_panel && let Some(o) = params.as_object_mut() {
+        o.remove("acknowledgeLoss");
+    }
     let selection = id == "document.exportSelection";
     let given = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
     let ext = given.map_or(ext, |f| f.extensions[0]);
@@ -229,7 +240,8 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: 
         && o.get("format").is_none()
         && selection
     {
-        let picked = target_path_keeping(app, path, ext, |_| true)?;
+        // VectorCraft Stitch: a pick the question follows.
+        let picked = crate::embroidery::replace_opened::picking(app, |app| target_path_keeping(app, path, ext, |_| true))?;
         let e = Some(fileio::extension(&picked)).filter(|e| !e.is_empty()).unwrap_or_else(|| ext.into());
         o.insert("format".into(), serde_json::json!(e));
         path = Some(picked);
@@ -238,7 +250,8 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: 
     let bytes = take_output(&mut v)?;
     let path = match path {
         Some(p) => p,
-        None => target_path(app, None, ext)?,
+        // VectorCraft Stitch: a pick the question follows.
+        None => crate::embroidery::replace_opened::picking(app, |app| target_path(app, None, ext))?,
     };
     // VectorCraft Stitch: after the command, so that a format only read (a HUS's own) is refused
     // for its format first, and before the bytes are written.

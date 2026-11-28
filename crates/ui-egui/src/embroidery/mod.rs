@@ -118,6 +118,10 @@ pub struct Embroidery {
     pub(crate) replace: Option<replace_opened::Pending>,
     /// Such questions from background work, waiting for no dialog to be open.
     pub(crate) replace_waiting: Vec<replace_opened::Pending>,
+    /// The path a route runs with that the person picked in a save panel ([`replace_opened::with_picked`]).
+    pub(crate) picked_path: Option<String>,
+    /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).
+    pub(crate) asks_next: bool,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top

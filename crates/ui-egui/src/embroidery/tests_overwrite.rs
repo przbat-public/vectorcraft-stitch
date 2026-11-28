@@ -1210,6 +1210,58 @@ fn save_as_from_the_question_runs_the_routes_own_save() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Over the control channel, Export As › PDF with Use Artboards and Export As › Text pick the path
+/// in Export As's own save panel, which the person answered, and hand it to Save PDF or Text Export
+/// Options: those dialogs' OK, an agent's, then asks the person about the opened file, not refuses.
+#[test]
+fn a_pick_in_export_ass_own_panel_asks_the_person() {
+    let d = dir("export-as-picked");
+    for (format, name) in [("pdf", "opened.pdf"), ("txt", "opened.txt")] {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, name);
+        app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+        let params = json!({"format": format, "useArtboards": format == "pdf"});
+        request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": params}));
+        request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+        let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+        assert!(r["ok"] == true && r["result"]["pending"] == LOSS_QUESTION, "{format}: the person asked: {r}");
+        assert_eq!(read(&path), AS_OPENED, "{format}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A request's acknowledgeLoss doesn't answer for the person who picks the path: a route without a
+/// path whose panel name the app completes to the opened file asks the question, once.
+#[test]
+fn a_requests_yes_is_dropped_when_the_person_picks() {
+    let d = dir("yes-dropped");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "design.pdf");
+    let typed = path_in(&d, "design");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let params = json!({"viewAfterSaving": false, "acknowledgeLoss": true});
+    request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": params}));
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "asked, nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A route that doesn't ask about the opened file (Document Info's Save…) keeps the save panel's
+/// question whether to replace a file its completed name names, the opened one too.
+#[test]
+fn routes_that_dont_ask_keep_the_replace_question() {
+    let d = dir("keep-replace");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "info.txt");
+    let typed = path_in(&d, "info");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let _ = app.run("docInfo.save", json!({}));
+    assert_eq!(kind(&app), Some(dialogs::confirm::REPLACE), "the replace question");
+    assert_eq!(read(&path), AS_OPENED, "nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Whoever chose the path decides who is asked. Over the control channel, a route with no path
 /// whose save panel the person answered with the opened file asks the person, whether the panel
 /// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run

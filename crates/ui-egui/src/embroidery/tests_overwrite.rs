@@ -55,6 +55,8 @@ const HIDDEN_TYPE: &str = "hidden type";
 const NOT_WRITTEN_AGAIN: &str = "VectorCraft can't write it again as it is";
 /// The kind of the question before writing over the opened file.
 const LOSS_QUESTION: &str = super::replace_opened::KIND;
+/// Words of the refusal of an agent's answer to that question.
+const ONLY_THE_PERSON: &str = "Only the person at the keyboard";
 
 /// A HUS of a short zigzag in one thread.
 fn hus_file() -> Vec<u8> {
@@ -726,8 +728,9 @@ fn save_for_web_asks_only_about_the_file_it_writes() {
 
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
-/// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file, and so does an agent's
-/// OK on a question the person was asked.
+/// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file. An agent's OK on a
+/// question the person was asked is refused and leaves it open, as is a click an agent's input
+/// made: only the person at the keyboard agrees, and their OK writes.
 #[test]
 fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
     let d = dir("control");
@@ -764,10 +767,21 @@ fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
     let params = json!({"path": path, "format": "dst", "acknowledgeLoss": true});
     let r = request(&mut app, &tx, "engine.execute", json!({"command": "document.exportSelection", "params": params}));
     assert!(r["ok"] == true && read(&path) != bytes, "{r}");
-    // The HUS back; the person asked, an agent answers OK.
+    // The HUS back; the person asked, an agent's OK refused.
     std::fs::write(&path, &bytes).unwrap();
     assert_eq!(app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap()["pending"], LOSS_QUESTION);
     let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
-    assert!(r["ok"] == true && read(&path) != bytes, "{r}");
+    let e = r["error"].as_str().unwrap_or_default();
+    assert!(r["ok"] == false && e.contains(ONLY_THE_PERSON), "{r}");
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question stays open");
+    assert_eq!(read(&path), bytes, "untouched");
+    // A frame of an agent's input (a click it made) is refused too.
+    app.synthetic_frame = true;
+    assert!(dialogs::confirm(&mut app).is_err_and(|e| e.contains(ONLY_THE_PERSON)));
+    app.synthetic_frame = false;
+    assert_eq!((kind(&app), read(&path) == bytes), (Some(LOSS_QUESTION), true));
+    // The person's OK writes.
+    ok(&mut app);
+    assert_ne!(read(&path), bytes);
     std::fs::remove_dir_all(d).ok();
 }

@@ -10,7 +10,7 @@
 //! bar's question is: a click or key meant for what came before it answers nothing. Escape and
 //! Cancel close it and write nothing, which the status bar says, and show again the dialog whose OK
 //! asked it (Save PDF, Save for Office Documents, Text Export Options, Print, Save for Web), with the
-//! options it had. OK writes the file.
+//! options it had. OK writes the file; only the person at the keyboard can press it, never an agent.
 //!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
@@ -102,8 +102,13 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
     action
 }
 
-/// OK: closes, then runs the route again, so that a dialog it opens stays open.
+/// OK: closes, then runs the route again, so that a dialog it opens stays open. Only the person at
+/// the keyboard agrees: while automation acts (a control or MCP request, a frame of an agent's
+/// input) OK is refused and the question stays open, as plug-in approval refuses it.
 fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
+    if app.automation_is_acting() {
+        return Err("Only the person at the keyboard can agree to replace the file this document was opened from".into());
+    }
     let params = d.fields.get("__params").cloned().unwrap_or_else(|| json!({}));
     app.ui.dialog = None;
     app.run(&d.str("__command"), params)

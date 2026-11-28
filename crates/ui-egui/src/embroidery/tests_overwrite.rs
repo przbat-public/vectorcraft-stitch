@@ -4,9 +4,11 @@
 //! Export As › Text; Print to a file and the Print dialog), and Save for Web, whose files the
 //! engine writes, ask first, as Save As and Export As do, when writing over that file loses
 //! something: an opened HUS, which VectorCraft doesn't write, or a PES whose opening left its own
-//! section out. The file is left as it was until OK, which writes it; no Enter answers the question,
-//! which has no default button. Over the control channel they are refused in the engine's own words,
-//! as `document.export` is there, unless the request says `acknowledgeLoss: true`.
+//! section out. The file is left as it was until Replace Anyway, which writes it; no Enter answers
+//! the question, which has no default button. Over the control channel, given the path by the agent,
+//! they are refused in the engine's own words, as `document.export` is there, unless the request says
+//! `acknowledgeLoss: true`; when the person picked the file in a save panel the agent's route opened,
+//! the person is asked (`the_person_who_picked_the_file_is_asked`).
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -181,7 +183,8 @@ fn runs_on_ok(app: &VectorcraftApp) -> String {
     super::replace_opened::pending(app).map(|q| q.route.command.clone()).unwrap_or_default()
 }
 
-/// OK on the question: it writes, and asks nothing more.
+/// Replace Anyway on the question (`dialogs::confirm`, standing for the person's click): it writes,
+/// and asks nothing more.
 fn ok(app: &mut VectorcraftApp) {
     dialogs::confirm(app).unwrap();
     assert!(app.ui.dialog.is_none(), "a dialog after OK: {:?}", app.ui.dialog.as_ref().map(|d| &d.kind));
@@ -198,9 +201,9 @@ fn read(path: &str) -> Vec<u8> {
 }
 
 /// Export Selection given the opened file's path (a request's path; the Command Palette and a
-/// shortcut pick it in the save panel, the next test's case) asks first, naming what writing over
-/// the file loses, leaves the file as it was, and OK writes what the command makes; another file is
-/// written at once.
+/// shortcut pick it in the save panel: `export_selection_picking_the_opened_file_asks_or_refuses_its_format`)
+/// asks first, naming what writing over the file loses, leaves the file as it was, and Replace Anyway
+/// writes what the command makes; another file is written at once.
 #[test]
 fn export_selection_over_the_opened_file_asks_first() {
     let d = dir("selection");
@@ -385,8 +388,8 @@ fn kind(app: &VectorcraftApp) -> Option<&str> {
 
 /// The question a save panel's pick raised over `path` (which holds `before`), with the Enter that
 /// closed the panel still held: neither that Enter nor a new one answers it, since it has no
-/// default button, and the file stays as it was; a click on OK (`dialogs::confirm` standing for it)
-/// writes the file.
+/// default button, and the file stays as it was; a click on Replace Anyway (`dialogs::confirm`
+/// standing for it) writes the file.
 fn enter_never_answers(app: &mut VectorcraftApp, path: &str, before: &[u8], route: &str) {
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
@@ -401,7 +404,7 @@ fn enter_never_answers(app: &mut VectorcraftApp, path: &str, before: &[u8], rout
     assert_eq!(read(path), before, "{route}: nothing written yet");
     ok(app);
     crate::background::wait_all(app);
-    assert_ne!(read(path), before, "{route}: a click on OK writes");
+    assert_ne!(read(path), before, "{route}: a click on Replace Anyway writes");
 }
 
 /// The question answers no Enter, neither the one that closed the save panel nor a new one: Export
@@ -1136,8 +1139,7 @@ fn save_for_web_over_the_opened_file_asks_first() {
         assert!(r.get("pending").is_none() && read(&other).starts_with(PNG_SIGNATURE), "{name}: another file is written at once: {r}");
         assert_eq!(app.run("file.saveForWeb", json!({"path": path, "format": "png24"})).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert_eq!(runs_on_ok(&app), "file.saveForWeb", "{name}");
-        // Cancel.
-        app.ui.dialog = None;
+        dialogs::cancel(&mut app);
         crate::dialogs::save_for_web::open(&mut app).unwrap();
         let fields = &mut app.ui.dialog.as_mut().unwrap().fields;
         fields.insert("path".into(), json!(path));
@@ -1549,8 +1551,8 @@ fn a_save_of_separate_artboards_asks_about_each_file() {
 /// whose save panel the person answered with the opened file asks the person, whether the panel
 /// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run
 /// the route again with the answer), and nothing is written before the person's Replace Anyway; the
-/// agent that sent the route can't answer it. (Given the path by the agent, the route is refused: the
-/// next test.)
+/// agent that sent the route can't answer it. (Given the path by the agent, the route is refused:
+/// `over_the_control_channel_writing_over_the_opened_file_is_refused`.)
 #[test]
 fn the_person_who_picked_the_file_is_asked() {
     let d = dir("who-picked");

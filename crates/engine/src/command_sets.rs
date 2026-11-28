@@ -59,9 +59,9 @@ const REPLAY_ONLY: [(&str, &str); 26] = [
 
 /// VectorCraft Stitch: params that answer a question for the moment they are given, whatever the
 /// command: `acknowledgeLoss`, the yes to writing over the file the document was opened from
-/// although that loses something. The journal keeps them, so that a replay does what was done; an
-/// action leaves them out, so that playing it later, over another opened file, is refused there,
-/// and a step saved with one (in a set file, or recorded before) never plays it ([`strip_answers`]).
+/// although that loses something. The journal keeps them, as it keeps every param; an action leaves
+/// them out, so that playing it later over the opened file is refused, and a step saved with one (in
+/// a set file, or recorded before) never plays it ([`strip_answers`]).
 const ANSWERS: [&str; 1] = ["acknowledgeLoss"];
 
 /// VectorCraft Stitch: `p`, the params of command `id`, without the [`ANSWERS`]; a `command.batch`'s

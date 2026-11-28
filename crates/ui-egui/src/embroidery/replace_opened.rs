@@ -42,7 +42,9 @@ pub const KIND: &str = "replaceOpenedFile";
 /// Its row of the dialog registry. No OK of the shared frame: the body draws the buttons, so the
 /// frame's Enter, which presses OK, answers nothing.
 pub(crate) const SPEC: DialogSpec =
-    DialogSpec { heading: |d| d.str("message"), body_with_actions: Some(body), confirm, ok: None, max_width: Some(420.0), ..DialogSpec::FORM };
+    DialogSpec { heading: |d| d.str("message"), body_with_actions: Some(body), confirm, ok: None, max_width: Some(MAX_WIDTH), ..DialogSpec::FORM };
+/// The question's widest, points: the app's confirmation dialogs' (`dialogs::confirm`'s).
+const MAX_WIDTH: f32 = 420.0;
 
 /// The question's words, in the interface language.
 pub(crate) struct Words {
@@ -277,8 +279,9 @@ pub(crate) enum Answer {
 }
 
 /// The buttons left to right on Windows (`windows`), where the action comes first and Cancel last,
-/// and on macOS and Linux, where Cancel comes just before the action, at the row's end. Habit then
-/// lands on Cancel on each: unlike the app's other dialogs, whose OK is last everywhere.
+/// and on macOS and Linux, where Cancel comes just before the action, at the row's end. On Windows
+/// habit then lands on Cancel, where the app's other dialogs put OK; on macOS and Linux the action
+/// stays last, as those platforms have it, and the arming and Cancel's keyboard guard it.
 pub(crate) fn order(windows: bool) -> [Answer; 3] {
     if windows { [Answer::Replace, Answer::SaveAs, Answer::Cancel] } else { [Answer::SaveAs, Answer::Cancel, Answer::Replace] }
 }
@@ -289,13 +292,18 @@ const LIST_HEIGHT: f32 = 96.0;
 const LIST_GAP: f32 = 6.0;
 /// The room between two buttons, points (as the shared frame's).
 const BUTTON_GAP: f32 = 8.0;
+/// The room above the buttons, points (as the shared frame's, `dialogs::show`).
+const ABOVE_BUTTONS: f32 = 16.0;
+/// The buttons' words' size, points (`widgets::buttons`' primary and secondary buttons').
+const BUTTON_TEXT: f32 = 12.5;
 /// The dialog buttons' height, least width and room around their words, points, and their corners'
 /// radius (`widgets::buttons`' primary and secondary buttons').
 const BUTTON_HEIGHT: f32 = 28.0;
 const BUTTON_LEAST_WIDTH: f32 = 72.0;
 const BUTTON_PADDING: f32 = 32.0;
 const BUTTON_CORNER: u8 = 6;
-/// How much of the error colour a destructive button shows while hovered: a shade darker.
+/// How much of the error colour a destructive button shows while hovered: a shade darker (an
+/// estimate).
 const HOVER_SHADE: f32 = 0.85;
 /// How much of the error colour Replace Anyway's fill shows: a darker shade of it, so that its white
 /// words reach WCAG 2.2's 4.5:1 for text of their size (success criterion 1.4.3,
@@ -303,9 +311,12 @@ const HOVER_SHADE: f32 = 0.85;
 /// itself gives about 4.0:1. An estimate, held by `replace_anyways_words_are_readable_on_its_fill`.
 const DESTRUCTIVE_SHADE: f32 = 0.88;
 
-/// The ring around the button that has the keyboard: its width and its gap from the button, points.
+/// The ring around the button that has the keyboard: its width and its gap from the button, points
+/// (estimates), and its corners' radius, the button's grown by the gap, so that the ring follows them.
 const RING_WIDTH: f32 = 2.0;
-const RING_GAP: f32 = 2.0;
+const RING_GAP_POINTS: u8 = 2;
+const RING_GAP: f32 = RING_GAP_POINTS as f32;
+const RING_CORNER: u8 = BUTTON_CORNER + RING_GAP_POINTS;
 
 /// Where egui's memory keeps the control that had the keyboard when the question showed, and the
 /// question's layer: `(Option<egui::Id>, egui::LayerId)`.
@@ -388,7 +399,7 @@ fn announce(ui: &egui::Ui, detail: &str) {
 fn ringed(ui: &egui::Ui, r: &egui::Response) {
     if r.has_focus() {
         let t = Tokens::get(ui.ctx());
-        let corner = egui::CornerRadius::same(BUTTON_CORNER.saturating_add(2));
+        let corner = egui::CornerRadius::same(RING_CORNER);
         ui.painter().rect_stroke(r.rect.expand(RING_GAP), corner, egui::Stroke::new(RING_WIDTH, t.accent), egui::StrokeKind::Outside);
     }
 }
@@ -406,7 +417,7 @@ pub(super) fn destructive_fill(t: &Tokens, hovered: bool) -> egui::Color32 {
 /// white words, never the accent of a routine OK.
 fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
-    let galley = ui.painter().layout_no_wrap(text.to_string(), crate::theme::semibold(12.5), egui::Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), crate::theme::semibold(BUTTON_TEXT), egui::Color32::WHITE);
     let size = egui::vec2((galley.size().x + BUTTON_PADDING).max(BUTTON_LEAST_WIDTH), BUTTON_HEIGHT);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
     let fill = destructive_fill(&t, resp.hovered());
@@ -437,7 +448,7 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, _: &mut Dialog) -> DialogAc
     });
     ui.add_space(LIST_GAP);
     ui.label(egui::RichText::new(crate::et!("Save As… keeps the file as it is.")).color(t.text));
-    ui.add_space(16.0);
+    ui.add_space(ABOVE_BUTTONS);
     let mut pressed = None;
     let row = egui::vec2(ui.min_rect().width(), ui.spacing().interact_size.y);
     // Right to left: the last button first.

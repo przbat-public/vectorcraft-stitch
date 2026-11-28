@@ -172,7 +172,7 @@ pub(crate) fn exported_with_notes(what: &str, n: usize, first: &str) -> String {
 /// (Export Selection, Save for Office Documents, Text Export Options and the presets dialogs'
 /// Export…), reported with the first of the command's warnings ([`report_saved`]) → `{path}`, or
 /// `{pending}` while the question before writing over the opened file asks ([`run_to_file`]).
-// VectorCraft Stitch: `{pending}` too; the question's OK runs `id` again.
+// VectorCraft Stitch: `{pending}` too; the question's Replace Anyway runs `id` again.
 pub fn save_command_output(app: &mut VectorcraftApp, id: &str, ext: &str, params: Value) -> Result<Value, String> {
     match run_to_file(app, id, ext, id, params)? {
         ToFile::Written(path, v) => {
@@ -212,7 +212,7 @@ pub(crate) enum ToFile {
     /// Written to the path: where, and the command's result without the bytes.
     Written(String, Value),
     /// Not written: the path is the file the document was opened from and writing over it loses
-    /// something, so a question asks first (`{pending}`), and its OK runs the route again.
+    /// something, so a question asks first (`{pending}`), and its Replace Anyway runs the route again.
     Asked(Value),
 }
 
@@ -294,7 +294,7 @@ pub(crate) fn ask_or_refuse_losing(
 /// opens in the system viewer (not on the web, which downloads it).
 pub fn export_pdf(app: &mut VectorcraftApp, params: Value) -> Result<Value, String> {
     let view = params.get("viewAfterSaving").and_then(Value::as_bool).unwrap_or(false);
-    // VectorCraft Stitch: the question's OK runs `file.export.pdf` again (upstream's e2ddeae50 and
+    // VectorCraft Stitch: the question's Replace Anyway runs `file.export.pdf` again (upstream's e2ddeae50 and
     // 7840dd33a ask here in their own way).
     let (path, mut v) = match run_to_file(app, "document.exportPdf", "pdf", "file.export.pdf", params)? {
         ToFile::Written(path, v) => (path, v),

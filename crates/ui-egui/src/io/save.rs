@@ -338,8 +338,8 @@ fn acknowledged(p: &Value) -> Value {
 
 /// Writing `path` over the file the active document was read from, when reading it left things
 /// out (hidden text, art or layers VectorCraft can't read yet), or when VectorCraft can't write
-/// that file again as it is (a SEW or HUS): asks first, and OK runs `command` with `params` and
-/// `acknowledgeLoss` → `{pending}` while it asks, `None` when nothing is lost.
+/// that file again as it is (a SEW or HUS): asks first, and Replace Anyway runs `command` with
+/// `params` and `acknowledgeLoss` → `{pending}` while it asks, `None` when nothing is lost.
 // VectorCraft Stitch: `ext`, the extension of the file the route writes, for the question's Save As….
 pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, ext: &str, command: &str, params: &Value) -> Option<Value> {
     ask_before_losing_about(app, path, path, ext, command, params)

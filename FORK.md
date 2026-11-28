@@ -1141,7 +1141,7 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     something (`loses_writing`), since the route asks about it next.
   - `dialogs.rs`: the question's registry row (`ReplaceOpenedFile`), and `cancel` telling it it was
     cancelled (the status line). `tests/save.rs`: upstream's test of Save As's question expects its
-    kind and clicks OK, since Enter doesn't answer it.
+    kind and clicks Replace Anyway, since Enter doesn't answer it.
   - `print.rs`'s `run` passes `acknowledgeLoss` on to the engine, and `menus/ui_commands.rs`'s
     `file.print` doc names it. The Text Export, Save for Office, Save PDF, Print and Save for Web
     dialogs close themselves only while they are still the open dialog. EPS, DXF, SVG and PNG

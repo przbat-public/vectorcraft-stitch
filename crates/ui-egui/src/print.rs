@@ -76,7 +76,7 @@ pub fn run(app: &mut VectorcraftApp, p: &Value) -> Result<Value, String> {
     let to_file = p.get("toFile").and_then(Value::as_bool).unwrap_or(false) || s("path").is_some() || postscript;
     let mut q = json!({});
     // VectorCraft Stitch: and `acknowledgeLoss`, which the question before writing over the opened
-    // file passes on its OK, so that the OK writes instead of asking again.
+    // file passes on its Replace Anyway, so that it writes instead of asking again.
     for k in ["preset", "settings", "format", "level", "flattenerPreset", "acknowledgeLoss"] {
         if let Some(v) = p.get(k).filter(|v| !v.is_null()) {
             q[k] = v.clone();
@@ -90,7 +90,7 @@ pub fn run(app: &mut VectorcraftApp, p: &Value) -> Result<Value, String> {
         if let Some(path) = s("path") {
             q["path"] = json!(path);
         }
-        // VectorCraft Stitch: written, or asked about first (its OK runs `file.print` again).
+        // VectorCraft Stitch: written, or asked about first (its Replace Anyway runs `file.print` again).
         let (path, mut v) = match io::run_to_file(app, "file.print", if postscript { "ps" } else { "pdf" }, "file.print", q)? {
             io::ToFile::Written(path, v) => (path, v),
             io::ToFile::Asked(r) => return Ok(r),

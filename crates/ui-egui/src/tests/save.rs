@@ -292,7 +292,8 @@ fn replacing_a_file_that_opening_left_things_out_of_asks_first() {
     assert!(app.ui.dialog.is_none());
     // OK replaces it.
     app.run("file.save", json!({})).unwrap();
-    // VectorCraft Stitch: a click on OK, since Enter doesn't answer the question.
+    // VectorCraft Stitch: Replace Anyway (`dialogs::confirm` standing for the person's click), since
+    // Enter doesn't answer the question.
     dialogs::confirm(&mut app).unwrap();
     crate::background::wait_all(&mut app);
     assert!(app.ui.dialog.is_none());

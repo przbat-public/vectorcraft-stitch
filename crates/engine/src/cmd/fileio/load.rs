@@ -31,6 +31,9 @@ pub struct Loaded {
     pub editing_data: bool,
     /// Whether the native source declared a PDF; other formats carry no native save preference.
     pub native_pdf_compatible: Option<bool>,
+    /// VectorCraft Stitch: what reading a PDF, `.ai` or `.ait` in part left out of it, a note for
+    /// each ([`LoadOptions::left_out`]), which writing over the file loses.
+    pub left_out: Vec<&'static str>,
 }
 
 impl Loaded {
@@ -353,6 +356,8 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
     let mut preview_only = false;
     let mut editing_data = false;
     let mut native_pdf_compatible = None;
+    // VectorCraft Stitch: what reading the file in part leaves out (`Loaded::left_out`).
+    let mut left_out = vec![];
     let (mut doc, mut warnings, restored) = match format.id {
         // EPS, .ps and PostScript .ai: the document our EPS files carry, else the PostScript read.
         _ if matches!(format.id, "eps" | "ps") || vectorcraft_pdf::is_postscript(bytes) => {
@@ -380,6 +385,13 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
             // The file is read and checked once, for the document it carries, its pages, the
             // editor's copy and its File Info.
             let opened = vectorcraft_pdf::open_pdf(bytes, opts.password.as_deref());
+            // VectorCraft Stitch: a range naming every page leaves none out, and a password given
+            // for a file that isn't encrypted protects nothing. A file that didn't open keeps the
+            // range's note: its pages aren't known.
+            if opts.is_partial() {
+                let every = opened.as_ref().map_or(opts.pages.is_none(), |o| every_page(o.page_count(), opts));
+                left_out = opts.left_out(every, opts.password.is_some() && vectorcraft_pdf::is_encrypted(bytes));
+            }
             // Saved with Preserve Editing: the document it carries, unless some pages are picked.
             let editing = (opts.pages.is_none() && opts.native)
                 .then(|| opened.as_ref().ok().and_then(|o| o.editing()))
@@ -519,7 +531,8 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
         doc.title = title;
     }
     warnings.extend(doc.images.values().filter_map(|b| size_note(&b.bytes)));
-    Ok(Loaded { doc, format, warnings, restored, converted, preview_only, editing_data, native_pdf_compatible })
+    // VectorCraft Stitch: and what it left out.
+    Ok(Loaded { doc, format, warnings, restored, converted, preview_only, editing_data, native_pdf_compatible, left_out })
 }
 
 /// Import SVG text, reading the files its images link to (relative links from `folder`, the SVG's
@@ -619,7 +632,8 @@ pub fn open_template(s: &mut Session, name: &str, bytes: &[u8], path: Option<&st
 /// Make a loaded file the new active document; `links` is what became of its linked files, and
 /// `opts` are the options it was read with.
 fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<String>, opts: &LoadOptions, as_template: bool) -> Result<Value> {
-    let Loaded { mut doc, format, warnings, restored, converted, native_pdf_compatible, .. } = loaded.with_grid_prefs(&s.prefs);
+    // VectorCraft Stitch: and what reading it in part left out.
+    let Loaded { mut doc, format, warnings, restored, converted, native_pdf_compatible, left_out, .. } = loaded.with_grid_prefs(&s.prefs);
     // EPS now has an ordinary Save path. Its preview, partial-program and damaged-editing
     // fallbacks must ask before overwriting the richer source they could not fully read.
     let mut losses: Vec<String> = warnings
@@ -658,14 +672,14 @@ fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<St
     let partial = format.id == "pdf" && opts.is_partial();
     let lossy_ai = format.id == "ai" && !restored;
     let read_from = path.clone();
-    // VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out is lost by
-    // writing over the file as well (Save doesn't, below), so it is said with the other losses and
-    // every route that writes there asks first, or is refused (the project owner's choice,
-    // 2026-11-28). A .ai's note that its editor's private data wasn't read already says so.
-    if partial {
-        losses.extend(opts.left_out().into_iter().map(str::to_string));
-    }
-    if lossy_ai && !losses.iter().any(|n| n == vectorcraft_pdf::OFF_ARTBOARD_NOTE) {
+    // VectorCraft Stitch: what a PDF, `.ai` or `.ait` opened in part, or a `.ai` or `.ait` another
+    // app wrote, left out is lost by writing over the file as well (Save doesn't, below), so it is
+    // said with the other losses and every route that writes there asks first, or is refused (the
+    // project owner's choices, 2026-11-28). A `.ai`'s note that its editor's private data wasn't
+    // read already says so.
+    losses.extend(left_out.into_iter().map(str::to_string));
+    let other_app = matches!(format.id, "ai" | "ait") && !restored;
+    if other_app && !losses.iter().any(|n| n == vectorcraft_pdf::OFF_ARTBOARD_NOTE) {
         losses.push(super::pdfimport::OTHER_APP_AI_NOTE.to_string());
     }
     // VectorCraft Stitch: once every loss is known.

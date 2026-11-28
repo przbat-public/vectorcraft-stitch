@@ -1152,8 +1152,12 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
   - The engine: `cmd/fileio/load.rs`'s `check_not_lossy_overwrite` is public and words its refusal
     through `lossy_overwrite`, which `OpenedLosses` shares (the opened file and its losses, carried
     by a write apart from the session); `overwrite_losses_of` answers `document.overwriteLosses`
-    (its row in `cmd/fileio/commands.rs`); `open_loaded` adds the notes of a PDF opened in part and
-    of a `.ai` another app wrote (`cmd/fileio/pdfimport.rs`'s notes and `LoadOptions::left_out`)
+    (its row in `cmd/fileio/commands.rs`); `open_loaded` adds the notes of a PDF, `.ai` or `.ait`
+    opened in part, which `load_with` works out where the file is read (`Loaded::left_out`, marked
+    in its literal there and in `importer.rs`'s; the pages only when the range leaves one out, the
+    password only when `vectorcraft_pdf::is_encrypted`, a marked addition to `crates/pdf/src/
+    encrypt.rs` and its `lib.rs`), and of a `.ai` or `.ait` another app wrote
+    (`cmd/fileio/pdfimport.rs`'s notes and `LoadOptions::left_out`)
     and sets `source_path` once every loss is known. `cmd/fileio/export.rs`'s `export` checks every
     file it names before writing; `cmd/fileio/save.rs`'s `SavePlan` says whether the save was
     acknowledged (`recovery.rs`'s plan: never) and `SaveJob` carries `opened` to check every file

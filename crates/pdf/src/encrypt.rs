@@ -696,6 +696,12 @@ fn find_object(pdf: &[u8], num: u32, generation: u16) -> Option<Obj<'_>> {
     None
 }
 
+/// VectorCraft Stitch: whether `pdf` is encrypted: its last trailer names an encryption dictionary
+/// (ISO 32000-1, 7.5.5 and 7.6.1). A file written over it keeps no such protection.
+pub fn is_encrypted(pdf: &[u8]) -> bool {
+    trailer(pdf).is_some_and(|t| t.get(b"Encrypt").is_some())
+}
+
 /// The open (user) password of `pdf`, from its permissions (owner) password `owner`: for files
 /// encrypted with RC4 or 128-bit AES (revisions 2–4), whose user password is in their O entry.
 /// `None` for other files, a wrong password or a user password that isn't UTF-8.

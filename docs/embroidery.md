@@ -186,7 +186,8 @@ refused for that format, never asked about.
 
 **Which ways of writing check.** Writing over the file an opened document came from, when that
 loses something (any note above of what opening left out, an opened SEW's or HUS's own format, and
-what opening a PDF in part or a `.ai` another app wrote left out, below), asks the person first or
+what opening a PDF, `.ai` or `.ait` in part, or a `.ai` or `.ait` another app wrote, left out,
+below), asks the person first or
 refuses an agent wherever the document is written to a file a person picks or a request names. The
 project owner chose to ask first („Pytać najpierw (polecam)”, 2026-11-26), to describe the ways that
 didn't check and close them for every loss note in a PR of their own („Opisać, naprawić osobno
@@ -275,13 +276,17 @@ asked („Pytać osobę (polecam)”, 2026-11-28), and to do the working file be
   from State, a restored recovery copy, a document New from Template opened from the file): the
   check is kept with the document, not the file (a SEW or HUS placed, not opened, has none).
 
-A PDF opened in part (a page range, another box, with its password, without its layers or the
-VectorCraft document it carries) and a `.ai` another app wrote count as losses too: opening says,
-with the other losses, what it left out (the pages not opened, what lies outside the box, its
-password protection, its layers and the art in those that were off, the VectorCraft document it
-carries, or what the app that wrote the `.ai` keeps in it for itself, unless the note that its
-editor's private data wasn't read says so already), and the question lists them under "Opening it
-left out:". The open's reply and its warnings are as they were; Save already wrote neither back.
+A PDF, `.ai` or `.ait` opened in part (a page range, another box, with its password, without its
+layers or the VectorCraft document it carries) and a `.ai` or `.ait` another app wrote count as
+losses too: opening says, with the other losses, what it left out (the pages not opened, when the
+range leaves one out; what lies outside the box; its password protection, when the file is
+encrypted; its layers and the art in those that were off; the VectorCraft document it carries; or
+what the app that wrote it keeps in it for itself, unless the note that its editor's private data
+wasn't read says so already), and the question lists them under "Opening it left out:". A range
+naming every page, or a password given for a file that isn't encrypted, leaves nothing out, and is
+no loss. A `.ait` another app wrote counts as a `.ai` does (the project owner's choice,
+2026-11-28). The open's reply and its warnings are as they were; Save already wrote none of them
+back.
 
 The question comes after the route's own checks, so a bad option keeps its dialog open and an
 opened SEW or HUS exported in its own format is refused for that format. From the menus, whose

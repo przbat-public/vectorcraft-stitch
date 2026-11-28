@@ -131,14 +131,16 @@ impl LoadOptions {
         self.pages.is_some() || self.crop != CropTo::default() || self.password.is_some() || !self.layers || !self.native
     }
 
-    /// VectorCraft Stitch: what [`Self::is_partial`] leaves out of a PDF, a note for each, which
-    /// writing over the file loses: the routes that write there ask first, or are refused, as over
-    /// any file whose opening left something out.
-    pub fn left_out(&self) -> Vec<&'static str> {
+    /// VectorCraft Stitch: what [`Self::is_partial`] leaves out of a PDF, `.ai` or `.ait`, a note
+    /// for each, which writing over the file loses: the routes that write there ask first, or are
+    /// refused, as over any file whose opening left something out. The pages only when the range
+    /// leaves one out (`every_page` false), the password protection only when the file is
+    /// `encrypted` (else the password protected nothing).
+    pub fn left_out(&self, every_page: bool, encrypted: bool) -> Vec<&'static str> {
         let parts = [
-            (self.pages.is_some(), PAGES_NOT_OPENED_NOTE),
+            (!every_page, PAGES_NOT_OPENED_NOTE),
             (self.crop != CropTo::default(), OUTSIDE_THE_BOX_NOTE),
-            (self.password.is_some(), PASSWORD_NOTE),
+            (self.password.is_some() && encrypted, PASSWORD_NOTE),
             (!self.layers, LAYERS_LEFT_OUT_NOTE),
             (!self.native, NATIVE_LEFT_OUT_NOTE),
         ];

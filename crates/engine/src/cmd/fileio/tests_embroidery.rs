@@ -1698,6 +1698,44 @@ fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// What opening a PDF in part left out is noted only when it did: a page range naming every page
+/// leaves none out, and a password given for a file that isn't encrypted protects nothing, while one
+/// that leaves a page out and an encrypted file opened with its password are noted. A `.ai` opened in
+/// part gets those notes too, beside the other app's, and a `.ait` another app wrote gets the other
+/// app's note, as a `.ai` does (the project owner's choice, 2026-11-28).
+#[test]
+fn the_notes_of_a_file_opened_in_part_say_only_what_it_left_out() {
+    let d = std::env::temp_dir().join(format!("vc-in-part-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, locked, ai, ait) = (at("three.pdf"), at("locked.pdf"), at("other-app.ai"), at("other-app.ait"));
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.exportPdf", &json!({"path": locked, "security": {"openPassword": "open"}})).unwrap();
+    // A .ai and a .ait as another app writes them: a PDF without the VectorCraft document.
+    for file in [&ai, &ait] {
+        s.execute("document.export", &json!({"path": file, "format": "pdf", "preserveEditing": false})).unwrap();
+    }
+    let cases = [
+        (&pdf, json!({"pages": "1-3"}), vec![]),
+        (&pdf, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE]),
+        (&pdf, json!({"password": "unneeded"}), vec![]),
+        (&locked, json!({"password": "open"}), vec![PASSWORD_NOTE]),
+        (&ai, json!({"pages": "2"}), vec![PAGES_NOT_OPENED_NOTE, OTHER_APP_AI_NOTE]),
+        (&ai, json!({"pages": "1-3"}), vec![OTHER_APP_AI_NOTE]),
+        (&ait, json!({}), vec![OTHER_APP_AI_NOTE]),
+    ];
+    for (file, mut open, notes) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        let r = s.execute("document.overwriteLosses", &json!({"path": file})).unwrap();
+        assert_eq!(r["losses"], json!(notes), "{open}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A session with two artboards, Front and Back, a rectangle on each, marked as opened from the file
 /// at `opened` (holding "as opened"), as if opening it had left text out.
 fn front_and_back(opened: &str) -> Session {

@@ -1262,6 +1262,46 @@ fn routes_that_dont_ask_keep_the_replace_question() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The interface's saves check every file "Save each artboard to a separate file" writes, before
+/// the first: a separate artboard's file that is the opened one is asked about, nothing written
+/// until Replace Anyway, which writes them all. An agent's same request is answered with the
+/// question pending (Save As asks the person, as upstream has it), never written.
+#[test]
+fn a_save_of_separate_artboards_asks_about_each_file() {
+    let d = dir("separate-artboards");
+    for agent in [false, true] {
+        let (mut app, tx) = controlled();
+        app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+        for (index, name) in [(0, "Front"), (1, "Back")] {
+            app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+        }
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let back = path_in(&d, "poster-Back.vectorcraft");
+        std::fs::write(&back, AS_OPENED).unwrap();
+        let st = app.session.doc_mut().unwrap();
+        st.imported_from = Some(back.clone());
+        st.import_losses = vec![HIDDEN_TYPE.into()];
+        let main = path_in(&d, "poster.vectorcraft");
+        let params = json!({"path": main, "separateArtboards": true});
+        let r = if agent {
+            request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": params}))["result"].clone()
+        } else {
+            app.run("file.saveAs", params).unwrap()
+        };
+        assert_eq!(r["pending"], LOSS_QUESTION, "agent {agent}: {r}");
+        assert_eq!(app.ui.dialog.as_ref().unwrap().str("path"), back, "about the artboard's file");
+        assert!(std::fs::metadata(&main).is_err() && read(&back) == AS_OPENED, "agent {agent}: nothing written");
+        if !agent {
+            ok(&mut app);
+            crate::background::wait_all(&mut app);
+            assert!(std::fs::metadata(&main).is_ok() && read(&back) != AS_OPENED, "Replace Anyway writes them all");
+        }
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Whoever chose the path decides who is asked. Over the control channel, a route with no path
 /// whose save panel the person answered with the opened file asks the person, whether the panel
 /// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run

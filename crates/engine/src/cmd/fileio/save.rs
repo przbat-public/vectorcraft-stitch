@@ -929,6 +929,18 @@ impl SaveJob {
         Ok(out)
     }
 
+    /// VectorCraft Stitch: the files [`SaveJob::write`] writes beside its own path, named before
+    /// anything is encoded: one per separate artboard, `{stem}-{artboard}.{ext}` beside it, as
+    /// `Encoded::named` names them, so that the interface can ask about them before the first write.
+    pub fn other_paths(&self) -> Vec<String> {
+        let Some(path) = self.plan.path.as_deref().filter(|_| !self.boards.is_empty()) else { return vec![] };
+        let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
+        let file = std::path::Path::new(&path[dir.len()..]);
+        let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        super::artboard_file_names(&self.doc, &self.boards).into_iter().map(|name| format!("{dir}{stem}-{name}{ext}")).collect()
+    }
+
     /// Is the file written as it is encoded by [`SaveJob::write_streamed`]? A native file (or
     /// template) to a path, without a file per artboard.
     pub fn streams(&self) -> bool {

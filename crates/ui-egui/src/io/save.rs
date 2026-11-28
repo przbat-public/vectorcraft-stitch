@@ -284,7 +284,7 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
         if ask && matches!(mode, SaveMode::SaveAs | SaveMode::Copy) && matches!(first.format.id, "svg" | "svgz") {
             return ask_format_options(app, mode, first.format, &path);
         }
-        return write_plan(app, first);
+        return write_plan(app, first, p);
     }
     if is_web(app) && ask_options {
         return Ok(open_options(app, mode.command(), first.format, &first.name, true));
@@ -316,7 +316,7 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
         crate::dialogs::opened_by_panel(app);
         return r;
     }
-    write_plan(app, chosen)
+    write_plan(app, chosen, &q)
 }
 
 /// The UI command that runs a save in `mode`.
@@ -399,6 +399,20 @@ pub(crate) fn loss_words(losses: &[String], named: &str) -> crate::embroidery::r
         crate::et!("Opening it left out what VectorCraft can't read yet:")
     };
     crate::embroidery::replace_opened::Words { message, detail, intro: intro.to_string(), losses: shown }
+}
+
+/// VectorCraft Stitch: before `job` writes, the question about one of its other files (a separate
+/// artboard's) that is the file the active document was opened from, when writing it loses
+/// something and the request `p` didn't acknowledge it → `{pending}` while it asks.
+fn ask_about_other_files(app: &mut VectorcraftApp, job: &fileio::SaveJob, p: &Value) -> Option<Value> {
+    if job.plan().acknowledged {
+        return None;
+    }
+    let opened = fileio::OpenedLosses::of(app.session.active()?, p)?;
+    let name = job.other_paths().into_iter().find(|n| opened.lost_by(n))?;
+    let path = job.plan().path.clone()?;
+    let ext = job.plan().format.extensions[0];
+    ask_before_losing_about(app, &name, &path, ext, save_command(job.plan().mode), p)
 }
 
 /// Does a save (`mode`) to a picked file of format `f` ask for its options first? Native and `.ai`
@@ -491,8 +505,13 @@ pub(crate) fn saved_status(path: &str, r: &Value) -> String {
 /// ([`background`]): this returns `{path, background: true, status, format, warnings}` at once
 /// (`warnings`: what the format loses, then the save's notes on its params, such as an option the format
 /// doesn't read), and the document takes the file (and counts as saved, as of the snapshot) once it is written.
-fn write_plan(app: &mut VectorcraftApp, plan: SavePlan) -> Result<Value, String> {
+// VectorCraft Stitch: `p`, the request's params: its own acknowledgeLoss, and the route the question
+// before writing over the opened file runs again.
+fn write_plan(app: &mut VectorcraftApp, mut plan: SavePlan, p: &Value) -> Result<Value, String> {
     let uid = app.session.active().ok_or("no document")?.uid;
+    // VectorCraft Stitch: the plan was made acknowledged so that the engine doesn't refuse the path
+    // asked about here; the job checks its other files against the request's own answer.
+    plan.acknowledged = p.get("acknowledgeLoss").and_then(Value::as_bool).unwrap_or(false);
     // Saves of one document finish in order.
     if app.background.busy_with(uid) {
         background::wait_all(app);
@@ -507,6 +526,11 @@ fn write_plan(app: &mut VectorcraftApp, plan: SavePlan) -> Result<Value, String>
         report_write_error(app, false, &refused, &reason);
         e.to_string()
     })?;
+    // VectorCraft Stitch: a file of a separate artboard that is the one the document was opened
+    // from, when writing it loses something, is asked about before the first file is written.
+    if let Some(r) = ask_about_other_files(app, &job, p) {
+        return Ok(r);
+    }
     let (retargets, target) = (job.plan().retargets(), job.plan().path.clone());
     let (format, warnings) = (job.plan().format.id, job.known_warnings());
     let label = match &target {

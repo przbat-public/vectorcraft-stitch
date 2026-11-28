@@ -4,9 +4,9 @@
 //! Export As › Text; Print to a file and the Print dialog), and Save for Web, whose files the
 //! engine writes, ask first, as Save As and Export As do, when writing over that file loses
 //! something: an opened HUS, which VectorCraft doesn't write, or a PES whose opening left its own
-//! section out. The file is left as it was until OK, which writes it; a question that follows a save
-//! panel waits for an Enter of its own. Over the control channel they are refused in the engine's
-//! own words, as `document.export` is there, unless the request says `acknowledgeLoss: true`.
+//! section out. The file is left as it was until OK, which writes it; no Enter answers the question,
+//! which has no default button. Over the control channel they are refused in the engine's own words,
+//! as `document.export` is there, unless the request says `acknowledgeLoss: true`.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -50,6 +50,8 @@ const AS_OPENED: &[u8] = b"as opened";
 const HIDDEN_TYPE: &str = "hidden type";
 /// The engine's words when it refuses to write over a file VectorCraft can't write again.
 const NOT_WRITTEN_AGAIN: &str = "VectorCraft can't write it again as it is";
+/// The kind of the question before writing over the opened file.
+const LOSS_QUESTION: &str = super::replace_opened::KIND;
 
 /// A HUS of a short zigzag in one thread.
 fn hus_file() -> Vec<u8> {
@@ -157,7 +159,7 @@ fn marked_as_opened(app: &mut VectorcraftApp, d: &Path, name: &str) -> String {
 /// The detail of the question before writing over the opened file, which is the open dialog.
 fn question(app: &VectorcraftApp) -> String {
     let open = app.ui.dialog.as_ref().map(|d| d.kind.clone());
-    let d = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::confirm::KIND);
+    let d = app.ui.dialog.as_ref().filter(|d| d.kind == LOSS_QUESTION);
     d.unwrap_or_else(|| panic!("the question isn't the open dialog: {open:?}")).str("detail")
 }
 
@@ -196,7 +198,7 @@ fn export_selection_over_the_opened_file_asks_first() {
         let r = app.run("document.exportSelection", json!({"path": other, "format": "dst"})).unwrap();
         assert!(r.get("pending").is_none() && std::fs::metadata(&other).is_ok(), "{name}: another file is written at once: {r}");
         let r = app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap();
-        assert_eq!(r["pending"], dialogs::confirm::KIND, "{name}: {r}");
+        assert_eq!(r["pending"], LOSS_QUESTION, "{name}: {r}");
         assert!(question(&app).contains(note), "{name}: {}", question(&app));
         assert_eq!(runs_on_ok(&app), "document.exportSelection", "{name}");
         assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
@@ -226,7 +228,7 @@ fn export_selection_picking_the_opened_file_asks_or_refuses_its_format() {
             assert_eq!(read(&path), bytes, "{name}");
             continue;
         }
-        assert_eq!(r.unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(r.unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert_eq!(runs_on_ok(&app), "document.exportSelection", "{name}");
         assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
         ok(&mut app);
@@ -248,12 +250,12 @@ fn save_as_pdf_over_the_opened_file_asks_first() {
         let other = path_in(&d, "other.pdf");
         let r = app.run("file.export.pdf", json!({"path": other})).unwrap();
         assert!(r.get("pending").is_none() && read(&other).starts_with(PDF_MAGIC), "{name}: another file is written at once: {r}");
-        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert_eq!(runs_on_ok(&app), "file.export.pdf", "{name}");
         // Cancel.
         app.ui.dialog = None;
         crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
-        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert!(question(&app).contains(note), "{name}: {}", question(&app));
         assert_eq!(runs_on_ok(&app), "file.export.pdf", "{name}: the dialog's OK runs again");
         assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
@@ -276,7 +278,7 @@ fn save_for_office_and_print_to_a_file_ask_first() {
     let mut fields = office.clone();
     fields["path"] = json!(path);
     app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
-    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
     assert!(question(&app).contains(note), "{}", question(&app));
     assert_eq!(runs_on_ok(&app), "document.exportForOffice");
     assert_eq!(read(&path), bytes, "nothing is written before OK");
@@ -284,7 +286,7 @@ fn save_for_office_and_print_to_a_file_ask_first() {
     assert_eq!(read(&path), output(&mut app, "document.exportForOffice", office));
     // Print… to a PDF file, over the HUS again (the document still came from it).
     std::fs::write(&path, &bytes).unwrap();
-    assert_eq!(app.run("file.print", json!({"path": path})).unwrap()["pending"], dialogs::confirm::KIND);
+    assert_eq!(app.run("file.print", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
     assert!(question(&app).contains(note), "{}", question(&app));
     assert_eq!(runs_on_ok(&app), "file.print");
     assert_eq!(read(&path), bytes, "nothing is printed before OK");
@@ -310,7 +312,7 @@ fn export_as_pdf_with_artboards_and_text_ask_first() {
         // Export As's OK: the save panel, then the format's dialog.
         dialogs::confirm(&mut app).unwrap();
         assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(kind), "{format}");
-        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{format}");
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{format}");
         assert!(question(&app).contains(HIDDEN_TYPE), "{format}: {}", question(&app));
         assert_eq!(runs_on_ok(&app), again, "{format}");
         assert_eq!(read(&path), AS_OPENED, "{format}: nothing is written before OK");
@@ -330,7 +332,7 @@ fn print_to_a_file_from_its_dialog_asks_first() {
     let path = marked_as_opened(&mut app, &d, "opened.pdf");
     app.run("file.print", json!({})).unwrap();
     assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(PRINT_DIALOG));
-    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
     assert!(question(&app).contains(HIDDEN_TYPE), "{}", question(&app));
     assert_eq!(runs_on_ok(&app), "file.print");
     assert_eq!(read(&path), AS_OPENED, "nothing is printed before OK");
@@ -348,7 +350,7 @@ fn save_as_pdf_picking_the_opened_file_in_its_panel_asks_first() {
     let mut app = app();
     let path = marked_as_opened(&mut app, &d, "opened.pdf");
     crate::dialogs::open_save_pdf(&mut app, &json!({})).unwrap();
-    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
     assert!(question(&app).contains(HIDDEN_TYPE), "{}", question(&app));
     assert_eq!(runs_on_ok(&app), "file.export.pdf");
     assert_eq!(read(&path), AS_OPENED, "nothing is written before OK");
@@ -364,45 +366,65 @@ fn enter(app: &mut VectorcraftApp, ctx: &egui::Context, pressed: bool) {
     out.textures_delta.clear();
 }
 
+/// The kind of the open dialog.
+fn kind(app: &VectorcraftApp) -> Option<&str> {
+    app.ui.dialog.as_ref().map(|d| d.kind.as_str())
+}
+
 /// The question a save panel's pick raised over `path` (which holds `before`), with the Enter that
-/// closed the panel still held: that Enter leaves the question open and the file as it was, and
-/// Enter let go and pressed again answers OK, which writes the file (as upstream's
-/// `the_enter_that_closed_the_save_panel_does_not_confirm_the_options` has it for the options).
-fn held_enter_waits(app: &mut VectorcraftApp, path: &str, before: &[u8], route: &str) {
+/// closed the panel still held: neither that Enter nor a new one answers it, since it has no
+/// default button, and the file stays as it was; a click on OK (`dialogs::confirm` standing for it)
+/// writes the file.
+fn enter_never_answers(app: &mut VectorcraftApp, path: &str, before: &[u8], route: &str) {
     let ctx = egui::Context::default();
     crate::theme::install_fonts(&ctx);
     assert!(!question(app).is_empty(), "{route}: the question asks");
     enter(app, &ctx, true);
-    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(dialogs::confirm::KIND), "{route}: the Enter still held isn't the question's");
+    assert_eq!(kind(app), Some(LOSS_QUESTION), "{route}: the Enter still held isn't the question's");
     assert_eq!(read(path), before, "{route}: nothing written");
     enter(app, &ctx, false);
     enter(app, &ctx, true);
     crate::background::wait_all(app);
-    assert!(app.ui.dialog.is_none(), "{route}: Enter pressed again answers OK");
-    assert_ne!(read(path), before, "{route}: and writes");
+    assert_eq!(kind(app), Some(LOSS_QUESTION), "{route}: a new Enter answers nothing either");
+    assert_eq!(read(path), before, "{route}: nothing written yet");
+    ok(app);
+    crate::background::wait_all(app);
+    assert_ne!(read(path), before, "{route}: a click on OK writes");
 }
 
-/// The question that follows a save panel waits for an Enter of its own: Export Selection from the
-/// Command Palette (the panel picking the opened PES), and Save As, Save as PDF's dialog with no
-/// path, Print… and Save for Web, the panel picking the file a new document is marked as opened from.
+/// The question answers no Enter, neither the one that closed the save panel nor a new one: Export
+/// Selection from the Command Palette and Export As › PES, the panel picking the opened PES; and
+/// Save As, Save as PDF's dialog with no path, Print…, Save for Web and EPS Options opened on its
+/// own, the panel picking the file a new document is marked as opened from.
 #[test]
-fn the_enter_that_closed_the_save_panel_does_not_answer_the_question() {
+fn enter_never_answers_the_question() {
     let d = dir("held-enter");
-    // In a block of its own, so that `app` below is the function again.
-    {
+    for route in ["document.exportSelection", "file.exportAs"] {
         let mut app = app();
         let bytes = pes_file();
         let path = opened(&mut app, &d, "design.pes", &bytes);
         let picked = path.clone();
         app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
-        app.run("document.exportSelection", json!({})).unwrap();
-        held_enter_waits(&mut app, &path, &bytes, "document.exportSelection");
+        if route == "file.exportAs" {
+            // Export As's own dialog first; its OK opens the save panel.
+            app.run(route, json!({"format": "pes"})).unwrap();
+            dialogs::confirm(&mut app).unwrap();
+        } else {
+            app.run(route, json!({})).unwrap();
+        }
+        enter_never_answers(&mut app, &path, &bytes, route);
     }
-    for (route, name) in
-        [("file.saveAs", "opened.pdf"), (SAVE_PDF_DIALOG, "opened.pdf"), (PRINT_DIALOG, "opened.pdf"), ("file.saveForWeb", "opened.png")]
-    {
+    for (route, name) in [
+        ("file.saveAs", "opened.pdf"),
+        (SAVE_PDF_DIALOG, "opened.pdf"),
+        (PRINT_DIALOG, "opened.pdf"),
+        ("file.saveForWeb", "opened.png"),
+        ("ui.epsOptionsDialog", "opened.eps"),
+    ] {
         let mut app = app();
         let path = marked_as_opened(&mut app, &d, name);
+        // Some art: an EPS of no art isn't written.
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
         match route {
             SAVE_PDF_DIALOG => crate::dialogs::open_save_pdf(&mut app, &json!({})).map(|_| ()).unwrap(),
             PRINT_DIALOG => app.run("file.print", json!({})).map(|_| ()).unwrap(),
@@ -410,10 +432,10 @@ fn the_enter_that_closed_the_save_panel_does_not_answer_the_question() {
             _ => app.run(route, json!({})).map(|_| ()).unwrap(),
         }
         // A dialog's own OK, then the save panel.
-        if matches!(route, SAVE_PDF_DIALOG | PRINT_DIALOG) {
+        if matches!(route, SAVE_PDF_DIALOG | PRINT_DIALOG | "ui.epsOptionsDialog") {
             dialogs::confirm(&mut app).unwrap();
         }
-        held_enter_waits(&mut app, &path, AS_OPENED, route);
+        enter_never_answers(&mut app, &path, AS_OPENED, route);
     }
     std::fs::remove_dir_all(d).ok();
 }
@@ -429,7 +451,7 @@ fn save_for_web_over_the_opened_file_asks_first() {
         let other = path_in(&d, "other.png");
         let r = app.run("file.saveForWeb", json!({"path": other, "format": "png24"})).unwrap();
         assert!(r.get("pending").is_none() && read(&other).starts_with(PNG_SIGNATURE), "{name}: another file is written at once: {r}");
-        assert_eq!(app.run("file.saveForWeb", json!({"path": path, "format": "png24"})).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(app.run("file.saveForWeb", json!({"path": path, "format": "png24"})).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert_eq!(runs_on_ok(&app), "file.saveForWeb", "{name}");
         // Cancel.
         app.ui.dialog = None;
@@ -437,7 +459,7 @@ fn save_for_web_over_the_opened_file_asks_first() {
         let fields = &mut app.ui.dialog.as_mut().unwrap().fields;
         fields.insert("path".into(), json!(path));
         fields.insert("format".into(), json!("png24"));
-        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND, "{name}");
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert!(question(&app).contains(note), "{name}: {}", question(&app));
         assert_eq!(runs_on_ok(&app), "file.saveForWeb", "{name}: the dialog's Save… runs again");
         assert_eq!(read(&path), bytes, "{name}: nothing is written before OK");
@@ -509,7 +531,7 @@ fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
     assert!(r["ok"] == true && read(&path) != bytes, "{r}");
     // The HUS back; the person asked, an agent answers OK.
     std::fs::write(&path, &bytes).unwrap();
-    assert_eq!(app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap()["pending"], dialogs::confirm::KIND);
+    assert_eq!(app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap()["pending"], LOSS_QUESTION);
     let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
     assert!(r["ok"] == true && read(&path) != bytes, "{r}");
     std::fs::remove_dir_all(d).ok();

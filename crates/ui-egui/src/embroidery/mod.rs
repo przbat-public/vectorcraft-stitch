@@ -26,6 +26,8 @@
 //! - [`selection`]: stitch editing's selection on the canvas, its range pills and the live check.
 //! - [`task_bar`]: the Contextual Task Bar's stitch actions while stitches are edited.
 //! - [`point_dialog`]: the Entry Point and Exit Point dialog (X and Y typed, or Auto).
+//! - [`replace_opened`]: the question before writing over the file the document was opened from,
+//!   when that loses something.
 //! - [`text`]: the embroidery interface's words, in the catalogues' `embroidery` context
 //!   ([`crate::et!`], [`crate::etn!`]).
 //! - [`zoom`]: View › Zoom to Box (`view.zoomTo`).
@@ -49,6 +51,7 @@ pub mod numbers;
 pub mod overlay;
 pub mod plan_worker;
 pub mod point_dialog;
+pub mod replace_opened;
 pub mod restore_dialog;
 pub mod rows;
 pub mod selection;

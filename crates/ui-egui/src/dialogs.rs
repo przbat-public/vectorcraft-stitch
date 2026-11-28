@@ -455,6 +455,9 @@ registry! {
     EmbroideryRestore: [crate::embroidery::restore_dialog::KIND] => crate::embroidery::restore_dialog::SPEC,
     // VectorCraft Stitch: Digitize Image…, the large window that digitizes an image live.
     EmbroideryImage: [crate::embroidery::image_window::KIND] => crate::embroidery::image_window::SPEC,
+    // VectorCraft Stitch: the question before writing over the file the document was opened from,
+    // which no Enter answers.
+    ReplaceOpenedFile: [crate::embroidery::replace_opened::KIND] => crate::embroidery::replace_opened::SPEC,
 }
 
 /// The button labels the shared dialog frame can show (OK, discard, the fixed Cancel/Close and

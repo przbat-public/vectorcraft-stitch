@@ -337,8 +337,10 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     if command != "file.save" {
         params["path"] = json!(path);
     }
-    dialogs::confirm::ask(app, &message, &detail, command, params);
-    Some(json!({ "pending": dialogs::confirm::KIND }))
+    // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
+    let kind = crate::embroidery::replace_opened::KIND;
+    crate::embroidery::replace_opened::ask(app, &message, &detail, path, command, params);
+    Some(json!({ "pending": kind }))
 }
 
 /// Does a save (`mode`) to a picked file of format `f` ask for its options first? Native and `.ai`

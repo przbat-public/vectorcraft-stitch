@@ -349,7 +349,7 @@ fn replacing_an_opened_hus_asks_in_words_of_its_own() {
     for lang in [crate::i18n::Lang::EN, polish] {
         crate::i18n::set_current(lang);
         let r = app.run("file.exportAs", json!({"path": path, "format": "jef"})).unwrap();
-        assert_eq!(r["pending"], crate::dialogs::confirm::KIND, "{}: {r}", lang.code());
+        assert_eq!(r["pending"], crate::embroidery::replace_opened::KIND, "{}: {r}", lang.code());
         let detail = app.ui.dialog.as_ref().unwrap().str("detail");
         let shown = format!("“{}”", crate::i18n::message(lang, note));
         let frame = crate::et!(

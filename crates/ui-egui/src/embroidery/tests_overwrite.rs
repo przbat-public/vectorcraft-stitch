@@ -1037,6 +1037,38 @@ fn the_person_who_picked_the_file_is_asked() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save for Web with HTML output asks about the page it writes beside the name given when the page
+/// is the file the document was opened from, with image slices or without, and leaves it as it was;
+/// with slices and images only, nothing is written under the name, so it asks nothing and the file
+/// the document was opened from, named so, stays as it was.
+#[test]
+fn save_for_web_asks_about_the_page_with_slices_or_without() {
+    let d = dir("web-page-opened");
+    for sliced in [false, true] {
+        let mut app = app();
+        let page = marked_as_opened(&mut app, &d, "page.html");
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        if sliced {
+            app.run("select.all", json!({})).unwrap();
+            app.run("object.slice.make", json!({})).unwrap();
+        }
+        let params = json!({"path": path_in(&d, "page.png"), "format": "png24", "output": "html"});
+        assert_eq!(app.run("file.saveForWeb", params).unwrap()["pending"], LOSS_QUESTION, "sliced {sliced}");
+        assert_eq!(app.ui.dialog.as_ref().unwrap().str("path"), page, "sliced {sliced}: about the page");
+        assert_eq!(read(&page), AS_OPENED, "sliced {sliced}: nothing written");
+        dialogs::cancel(&mut app);
+    }
+    let mut app = app();
+    let png = marked_as_opened(&mut app, &d, "sliced.png");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    app.run("select.all", json!({})).unwrap();
+    app.run("object.slice.make", json!({})).unwrap();
+    let r = app.run("file.saveForWeb", json!({"path": png, "format": "png24", "output": "images"})).unwrap();
+    assert!(r.get("pending").is_none() && app.ui.dialog.is_none(), "nothing asked: {r}");
+    assert_eq!(read(&png), AS_OPENED, "nothing under the name");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
 /// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file. An agent's OK on a

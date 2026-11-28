@@ -536,10 +536,24 @@ fn save_for_web_checks_every_file_it_writes() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The side of the square artboard of the Save for Web test with a slice of no image, points.
+const ARTBOARD_SIDE: u32 = 100;
+
+/// The slices a Save for Web test cuts: none, image slices, or slices of no image (their cells' text).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sliced {
+    No,
+    Images,
+    NoImage,
+}
+
 /// The file Save for Web writes under the name it was given (`webexport::named_file`, which the
 /// interface asks about before writing over the file the document was opened from) is the one
-/// the export writes there: the lone image at the path itself, the HTML page beside it, and none
-/// when the slices cut the image into files of the export's own names under `images/`.
+/// the export writes there: the lone image at the path itself, the HTML page beside it (with image
+/// slices too), the page at the path itself when it has no image (a slice of no image as large as
+/// the artboard), and none when the slices cut
+/// the image into files of the export's own names under `images/`: nothing is written under the
+/// name then.
 #[test]
 fn save_for_web_names_the_file_it_writes_under_the_given_name() {
     let d = std::env::temp_dir().join(format!("vc-embroidery-web-named-{}", std::process::id()));
@@ -547,25 +561,77 @@ fn save_for_web_names_the_file_it_writes_under_the_given_name() {
     std::fs::create_dir_all(&d).unwrap();
     let path = d.join("page.png").to_string_lossy().to_string();
     let page = d.join("page.html").to_string_lossy().to_string();
-    let mut s = art();
-    for (output, sliced, named) in [("images", false, Some(path.clone())), ("html", false, Some(page)), ("images", true, None)] {
-        if sliced {
+    let cases = [
+        ("images", Sliced::No, Some(path.clone())),
+        ("html", Sliced::No, Some(page.clone())),
+        ("images", Sliced::Images, None),
+        ("html", Sliced::Images, Some(page)),
+        ("html", Sliced::NoImage, Some(path.clone())),
+    ];
+    for (output, sliced, named) in cases {
+        let mut s = art();
+        if sliced == Sliced::NoImage {
+            // A rectangle as large as the artboard, with no stroke reaching past it: its slice is all
+            // the page has (the slices tile the artboard, and a smaller one leaves cells of image).
+            s = Session::new();
+            s.execute("file.new", &json!({"width": ARTBOARD_SIDE, "height": ARTBOARD_SIDE})).unwrap();
+            s.execute("paint.setStroke", &json!({"none": true})).unwrap();
+            s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": ARTBOARD_SIDE, "height": ARTBOARD_SIDE})).unwrap();
+        }
+        if sliced != Sliced::No {
             s.execute("select.all", &json!({})).unwrap();
             s.execute("object.slice.make", &json!({})).unwrap();
+        }
+        if sliced == Sliced::NoImage {
+            s.execute("object.slice.options", &json!({"kind": "noImage", "text": "Hello"})).unwrap();
         }
         let p = json!({"path": path, "format": "png24", "output": output});
         let settings = s.web_settings(&p).unwrap();
         let given = crate::cmd::webexport::named_file(s.doc().unwrap(), &settings, &path).unwrap();
-        assert_eq!(given, named, "{output}, sliced {sliced}");
+        assert_eq!(given, named, "{output}, {sliced:?}");
         let r = s.execute("document.exportForWeb", &p).unwrap();
         let written: Vec<String> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
+        let under_images = |w: &str| std::path::Path::new(w).parent().and_then(|f| f.file_name()).is_some_and(|f| f == "images");
         match &given {
-            Some(file) => assert!(written.contains(file), "{output}, sliced {sliced}: {written:?}"),
-            None => assert!(written.iter().all(|w| w.contains("images")) && !written.contains(&path), "{output}, sliced {sliced}: {written:?}"),
+            Some(file) => assert!(written.contains(file), "{output}, {sliced:?}: {written:?}"),
+            None => {
+                assert!(written.iter().all(|w| under_images(w)), "{output}, {sliced:?}: {written:?}");
+                assert!(std::fs::metadata(&path).is_err(), "{output}, {sliced:?}: nothing under the name");
+            }
         }
         std::fs::remove_dir_all(&d).ok();
         std::fs::create_dir_all(&d).unwrap();
     }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save for Web checks every file before it writes the first: the document marked as opened from
+/// one of the images an HTML export with slices writes, not the first file, is refused, and nothing
+/// is written, the page and the other images neither.
+#[test]
+fn save_for_web_refuses_a_later_file_before_it_writes_any() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-later-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let p = json!({"path": d.join("page.png").to_string_lossy(), "format": "png24", "output": "html"});
+    let mut s = art();
+    s.execute("select.all", &json!({})).unwrap();
+    s.execute("object.slice.make", &json!({})).unwrap();
+    // The files it writes, then none of them.
+    let r = s.execute("document.exportForWeb", &p).unwrap();
+    let files: Vec<String> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
+    let [first, .., later] = files.as_slice() else { panic!("more than one file: {files:?}") };
+    for f in &files {
+        std::fs::remove_file(f).unwrap();
+    }
+    std::fs::write(later, b"as opened").unwrap();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(later.clone());
+    st.import_losses = vec!["hidden type".into()];
+    let e = s.execute("document.exportForWeb", &p).unwrap_err().to_string();
+    assert!(e.contains(later.as_str()) && e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(later).unwrap(), b"as opened", "the opened file untouched");
+    assert!(files.iter().filter(|f| *f != later).all(|f| std::fs::metadata(f).is_err()), "nothing written, {first} neither");
     std::fs::remove_dir_all(d).ok();
 }
 

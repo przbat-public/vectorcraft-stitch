@@ -206,9 +206,11 @@ asked („Pytać osobę (polecam)”, 2026-11-28), and to do the working file be
   save panel or a new one, not even on a button that has the keyboard; and its buttons answer only
   once it is armed, as the Live bar's question is (half a second passed since it showed, with no
   mouse button, Enter or Space held: Windows' default double-click time, and about how long
-  Chromium ignores input after a sensitive prompt shows; the project owner's choice of 2026-11-28). Its buttons say what they do: Replace Anyway, in the
-  destructive colour, writes the file with `acknowledgeLoss: true`; Save As… writes the route's
-  output, with the same options, under a name a save panel picks; Cancel and Escape write nothing,
+  Chromium ignores input after a sensitive prompt shows; the project owner's choice of
+  2026-11-28). Its buttons say what they do: Replace Anyway, in the destructive colour, writes the
+  file with `acknowledgeLoss: true`; Save As… writes the route's output, with the same options,
+  under a name a save panel picks; Cancel and Escape (and Command-Period on a Mac, as for every
+  dialog since 2026-11-28, the project owner's choice after Apple's alerts guidance) write nothing,
   which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save for
   Office, Text Export Options, Print, Save for Web), with the options it had. On Windows the action
   comes first and Cancel last; on macOS and Linux Cancel comes just before the action. Cancel has

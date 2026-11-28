@@ -183,6 +183,20 @@ pub fn canvas_controls(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
 /// (https://chromium.googlesource.com/chromium/src/+/HEAD/docs/security/security-considerations-for-browser-ui.md).
 pub(crate) const ANSWER_WAIT_SECS: f64 = 0.5;
 
+/// Whether Command-Period was pressed in this frame on a Mac (in a browser on a Mac too, as egui
+/// tells the platform): it cancels the open dialog as Escape does, as in Mac apps (Apple's alerts
+/// guidance, https://developer.apple.com/design/human-interface-guidelines/alerts; the project
+/// owner's choice, 2026-11-28). Command alone: with Shift, Option or Control it is another chord.
+pub(crate) fn command_period(ctx: &egui::Context) -> bool {
+    let mac = ctx.os() == egui::os::OperatingSystem::Mac;
+    let command_alone = |m: &egui::Modifiers| (m.mac_cmd || m.command) && !m.alt && !m.shift && !m.ctrl;
+    mac && ctx.input(|i| {
+        i.events.iter().any(
+            |e| matches!(e, egui::Event::Key { key: egui::Key::Period, pressed: true, repeat: false, modifiers, .. } if command_alone(modifiers)),
+        )
+    })
+}
+
 /// The fork's work at the frame's end: a click on the status bar's counters acted on, what the frame
 /// asked of the stitch preview planned, and the keyboard given back once the question before writing
 /// over the opened file has closed.

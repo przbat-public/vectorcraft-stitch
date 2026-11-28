@@ -671,6 +671,40 @@ fn cancel_on_the_question_brings_back_its_dialog() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// On a Mac, Command-Period cancels the question as Escape does (the project owner's choice, after
+/// Apple's alerts guidance): the file stays as it was, the Save PDF dialog whose OK asked is back
+/// with its options, and the status bar says nothing was written. Elsewhere, Ctrl+Period is no
+/// answer.
+#[test]
+fn command_period_cancels_the_question_on_a_mac() {
+    let d = dir("command-period");
+    // As the hosts send Command on a Mac: both of egui's flags for it.
+    let command = egui::Modifiers { mac_cmd: true, command: true, ..Default::default() };
+    let elsewhere = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    for (os, modifiers, cancels) in [(egui::os::OperatingSystem::Mac, command, true), (egui::os::OperatingSystem::Nix, elsewhere, false)] {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        f.ctx.set_os(os);
+        open_writing_over(&mut app, SAVE_PDF_DIALOG, &path);
+        let before = options(app.ui.dialog.as_ref().unwrap());
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        let period = egui::Event::Key { key: egui::Key::Period, physical_key: None, pressed: true, repeat: false, modifiers };
+        f.next(&mut app, vec![period]);
+        if cancels {
+            let back = app.ui.dialog.as_ref().filter(|d| d.kind == SAVE_PDF_DIALOG).map(options);
+            assert_eq!(back, Some(before), "the Save PDF dialog again, its options as they were");
+            let said = crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", "opened.pdf")]);
+            assert_eq!(app.ui.status, said, "the status bar says so");
+        } else {
+            assert_eq!(kind(&app), Some(LOSS_QUESTION), "{os:?}: the question stays");
+        }
+        assert_eq!(read(&path), AS_OPENED, "{os:?}: nothing written");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The heading of the question before writing over the file named `name`.
 fn heading(name: &str) -> String {
     crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", name)])

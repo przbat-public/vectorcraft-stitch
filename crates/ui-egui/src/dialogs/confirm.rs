@@ -80,7 +80,9 @@ pub fn tell(app: &mut VectorcraftApp, message: &str, detail: &str) {
 }
 
 /// Show the next message that waited for a dialog to close (each frame).
-pub(super) fn show_waiting(app: &mut VectorcraftApp) {
+// VectorCraft Stitch: and at once when an options dialog closes after its write
+// (`embroidery::replace_opened::writing_from`).
+pub(crate) fn show_waiting(app: &mut VectorcraftApp) {
     if app.ui.dialog.is_none() && !app.ui.told.is_empty() {
         app.ui.dialog = Some(app.ui.told.remove(0));
     }

@@ -1144,7 +1144,11 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     kind and clicks OK, since Enter doesn't answer it.
   - `print.rs`'s `run` passes `acknowledgeLoss` on to the engine, and `menus/ui_commands.rs`'s
     `file.print` doc names it. The Text Export, Save for Office, Save PDF, Print and Save for Web
-    dialogs close themselves only while they are still the open dialog.
+    dialogs close themselves only while they are still the open dialog. EPS, DXF, SVG and PNG
+    Options (`dialogs/{eps_options,dxf_options,svg_options,png_options}.rs`) and the save options
+    (`dialogs/save_options.rs`) write while still open, through `replace_opened::writing_from`,
+    which closes them after only while they still are, and shows at once an alert that waited
+    for them (`dialogs/confirm.rs`'s `show_waiting`, made `pub(crate)`); each confirm marked.
   - `dialogs/save_for_web.rs`'s `save` asks or refuses about the file `webexport::named_file`
     names (`from_panel` as above). The engine's `cmd/webexport.rs` has `named_file`, checks every
     file before writing any (`target_of`, upstream's rule moved into a closure, marked where it is

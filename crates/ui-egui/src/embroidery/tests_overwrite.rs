@@ -705,6 +705,46 @@ fn command_period_cancels_the_question_on_a_mac() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Cancel on the question brings back the options dialog whose OK asked it, with the fields it had,
+/// and writes nothing: EPS, DXF, SVG and PNG Options after Export As's save panel picked the opened
+/// file, and the save options of a `.ai` that name the opened one, as the web's Save As has them
+/// (the project owner's choice: they write while still open, as Save PDF does). Export As's own
+/// dialog, which closes before its panel, isn't brought back, nor Save As's panel, which asks as it
+/// picks.
+#[test]
+fn cancel_on_the_question_brings_back_the_options_dialog() {
+    let d = dir("options-back");
+    for (format, name) in [("eps", "opened.eps"), ("dxf", "opened.dxf"), ("svg", "opened.svg"), ("png", "opened.png"), ("ai", "opened.ai")] {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, name);
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        if format == "ai" {
+            // Save As's panel asks as it picks the file; the save options ask at their OK where they
+            // name the file themselves, as on the web.
+            let f = vectorcraft_engine::cmd::fileio::format("ai").unwrap();
+            let mut fields = dialogs::save_options::option_values(&mut app, f);
+            fields.extend([
+                ("__action".into(), json!("file.saveAs")),
+                ("__pick".into(), json!(true)),
+                ("path".into(), json!(path)),
+                ("format".into(), json!("ai")),
+            ]);
+            app.ui.dialog = Some(Dialog::new(dialogs::save_options::KIND, Value::Object(fields)));
+        } else {
+            app.run("file.exportAs", json!({"format": format})).unwrap();
+            // Export As's own dialog, then its save panel (answering the opened file).
+            dialogs::confirm(&mut app).unwrap();
+        }
+        let options = app.ui.dialog.clone().unwrap_or_else(|| panic!("{format}: an options dialog"));
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{format}: {}", options.kind);
+        dialogs::cancel(&mut app);
+        let back = app.ui.dialog.as_ref().filter(|o| o.kind == options.kind).map(|o| o.fields.clone());
+        assert_eq!(back, Some(options.fields.clone()), "{format}: {} again, its fields as they were", options.kind);
+        assert_eq!(read(&path), AS_OPENED, "{format}: nothing written");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The heading of the question before writing over the file named `name`.
 fn heading(name: &str) -> String {
     crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", name)])

@@ -117,6 +117,25 @@ pub(crate) fn mark_picked(app: &mut VectorcraftApp, path: &str) {
     }
 }
 
+/// Run `write`, the OK of options dialog `d`, with `d` still open, and close it after only while it
+/// still is the open dialog, as Save PDF's OK does (the project owner's choice, 2026-11-28): a
+/// question the write asked (replace the file the document was opened from?) takes its place, and
+/// its Cancel brings `d` back with its fields; another dialog the write opened stays. A write that
+/// failed closes it too, as before, and its alert ("Can't save…"), which waited for the open
+/// dialog, shows at once, as it did when the dialog closed before the write.
+pub(crate) fn writing_from(
+    app: &mut VectorcraftApp,
+    d: &Dialog,
+    write: impl FnOnce(&mut VectorcraftApp) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let r = write(app);
+    if app.ui.dialog.as_ref().is_some_and(|o| o.kind == d.kind) {
+        app.ui.dialog = None;
+        crate::dialogs::confirm::show_waiting(app);
+    }
+    r
+}
+
 /// Run `route`, the OK of dialog `d`, with its `path` taken as the person's pick when the dialog
 /// was opened with it from a save panel ([`mark_picked`]) and it is unchanged: the person who chose
 /// it is asked, whoever presses OK.

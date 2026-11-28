@@ -213,7 +213,11 @@ asked („Pytać osobę (polecam)”, 2026-11-28), and to do the working file be
   under a name a save panel picks; Cancel and Escape (and Command-Period on a Mac, as for every
   dialog since 2026-11-28, the project owner's choice after Apple's alerts guidance) write nothing,
   which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save for
-  Office, Text Export Options, Print, Save for Web), with the options it had. On Windows the action
+  Office, Text Export Options, Print, Save for Web, and since 2026-11-28 EPS, DXF, SVG and PNG
+  Options and the save options, the project owner's choice), with the options it had. Three ask
+  with no dialog to show again: Export As's own dialog closes before its save panel, Save As's
+  panel asks as it picks the file, before the format's options, and Export As's question about
+  another of its files (an artboard's) comes once the export is done. On Windows the action
   comes first and Cancel last; on macOS and Linux Cancel comes just before the action. Cancel has
   the keyboard when it shows, Tab and Shift+Tab go round its buttons only, and the keyboard goes
   back to the control that had it after; screen readers hear an alert dialog, labelled by its

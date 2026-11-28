@@ -8470,11 +8470,17 @@ and `document.open` reads such a file back as art, one group per thread (as it d
 refused, and an export written over the file an opened one came from is refused until `acknowledgeLoss: true` is
 passed, as VectorCraft can't write that file again as it is (`document.export`, `document.exportEps`,
 `document.exportDxf`, `document.exportPdf`, `document.exportSelection`, `document.exportForOffice`,
-`document.exportForWeb` and `file.print` given a path, with or without the app; in the app an agent's
-`file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice`, and the OK of the
-Save PDF, Save for Office, Text Export, Print and Save for Web dialogs, are refused the same way, while Export As's
-routes, `file.exportAs`, `app.export` and the `export` tool with the app attached, ask the person, as Save As does;
-`document.exportForScreens` and `assets.export` don't check yet (the next PR), nor do the exports of other kinds of
+`document.exportForWeb` and `file.print` given a path, with or without the app, every file they write checked before
+the first: one per artboard, a save's separate artboards, the images they link to); in the app an agent's
+`file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice` given the path, the
+OK of the Save PDF, Save for Office, Text Export, Print and Save for Web dialogs, and the `export` tool with the app
+attached are refused the same way, while Export As's own routes, `file.exportAs` and `app.export`, ask the person, as
+Save As does, and so does any of those routes whose save panel the person answered, though the agent sent it. The
+question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent's
+`ui.dialog.confirm` on it, or a click its input made, is refused and leaves it open. A recorded action never keeps
+`acknowledgeLoss`. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
+every note of what (a refusal quotes three). A PDF opened in part and a `.ai` another app wrote count as losses too.
+`document.exportForScreens` and `assets.export` don't check yet (a later PR), nor do the exports of other kinds of
 file: [embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings
 saying that the file ends early, and one cut earlier is refused). A value outside an option's range (each
 description gives it) is refused, not clamped, and the read commands below echo the options they planned with under

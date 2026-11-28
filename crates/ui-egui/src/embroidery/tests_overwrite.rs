@@ -43,7 +43,7 @@ const OFFICE_PPI: u32 = 72;
 const OFFICE_PPI_CHANGED: u32 = 300;
 /// The kind of the Text Export Options dialog (`dialogs/text_export.rs`, a private module).
 const TEXT_EXPORT: &str = "txtOptions";
-/// The kind of the Print dialog (`dialogs/print.rs`, whose kind is the dialogs' own).
+/// The kind of the Print dialog (`dialogs/print.rs`'s `KIND`, which only the dialogs module reaches).
 const PRINT_DIALOG: &str = "print";
 /// The kind of the Save PDF dialog (`dialogs/save_pdf.rs`, a private module).
 const SAVE_PDF_DIALOG: &str = "savePdf";

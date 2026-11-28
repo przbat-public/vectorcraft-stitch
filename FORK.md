@@ -274,6 +274,57 @@ stitches fast, is tried before anything is built on it.
    lettering vanishes under it: round the largest part alone, or no border for small parts (a small
    PR, the 2026-11-15 row).
 
+**Then: writing over the file a design was opened from** (the Decisions register, 2026-11-26 to
+2026-11-28). Done, in its own PR: every way of writing the document asks the person before writing
+over the file it was opened from when that loses something, or refuses an agent that gave the path,
+and the question can't be answered by habit, by an agent or unread. Next, in this order (the
+project owner's choice, 2026-11-28, „Plik roboczy (polecam)”):
+
+1. **The working file.** A design opened from its machine file isn't saved over a working
+   `.vectorcraft` file of the same name, the save panels open in the machine file's folder, and
+   Export As doesn't suggest the opened machine file's own name: embroidery editors keep the
+   working file and the machine file apart
+   (https://embrilliance.com/Help/Platform%20Mac%201165/workingfileversions.htm,
+   https://help.wilcom.com/portal/en/kb/articles/when-save-as-should-remember-the-directory-where-the-design-was-originally-saved).
+   With it or after it: the record of the opened file stays with the open document through the
+   working file (keeping the source in the native file is the project owner's choice to make); the
+   close question says that the design itself isn't saved
+   (https://docs.gimp.org/3.2/en/gimp-file-export.html); the question doesn't come back once the
+   loss has happened, which needs the opened file's fingerprint
+   (https://bugs.kde.org/show_bug.cgi?id=395643); and closing or quitting goes on after the loss
+   question.
+2. **Export for Screens and the Asset Export panel** ask before writing over the opened file, and
+   the files of other kinds reached by a path a request names (`ui.render`, `document.compare`'s
+   `diffPath`) are looked at.
+3. **The replaced file kept, and the opened file known on disk:** a safety copy of the original
+   when the person or an agent agrees to replace it
+   (https://docs.krita.org/en/user_manual/autosave.html), a fingerprint of the opened file, so that
+   a change on disk since it was opened is noticed (https://vimhelp.org/editing.txt.html), and the
+   metadata a replace drops kept
+   (https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-replacefilew).
+4. **Agents and automation**, each an API change: `acknowledgeLoss` from a request while the app is
+   open becomes the person's question
+   (https://modelcontextprotocol.io/specification/latest/server/tools,
+   https://genai.owasp.org/llmrisk/llm062025-excessive-agency/); the yes tied to a path or a token
+   (https://ffmpeg.org/pipermail/ffmpeg-cvslog/2018-September/115167.html); a format that doesn't
+   match the extension refused (https://bugs.launchpad.net/inkscape/+bug/429529); a reply still
+   pending never read as a success; each front end naming the override it takes; and MCP's
+   elicitation, which puts the question to the person through the client
+   (https://modelcontextprotocol.io/specification/latest/client/elicitation).
+5. **File identity and paths:** a file renamed or moved, or its drive mounted again under another
+   name, while the design is open; composed and decomposed spellings of one name; one name in
+   another letter case in a folder that folds case; Windows' other spellings of a path (short
+   names, a trailing dot or space); cloud folders' placeholders; a share reached under two names; a
+   path the system can't resolve; a symbolic link pointed elsewhere, and hard links
+   (https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file,
+   https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/APFS_Guide/FAQ/FAQ.html);
+   with the tests still missing of what is handled already (other spellings of the opened path
+   recognised, and two files whose names differ only in letter case or Unicode form not taken for
+   one).
+6. **A DST written back cuts the thread where the file did:** its trims written as three jumps,
+   with only the runs whose count written back differs flagged
+   (https://docs.wilcom.com/embroiderystudio/27/en/OnlineHelp/Production/convert/convert-4.htm).
+
 **Alongside, at any time:** new machine formats (done: Husqvarna Viking and Pfaff VP3, read and
 written with each block's own colour, Brother PEC on its own, Happy TAP and Wilcom T01; Janome SEW
 and Husqvarna Viking HUS, read only (the 2026-11-18 rows on SEW and HUS); next, each once a fuller
@@ -593,9 +644,12 @@ without asking the owner. A new decision gets a row here in the PR that makes it
 | 2026-11-26 | Writing another format over the file of an opened SEW or HUS asks first, or is refused until `acknowledgeLoss`, where writing is checked (the app's Save, Save As and Export As; the engine's checked commands given a path; the last 2026-11-26 row says which ways don't check yet), whatever opening it said, the question and the refusal saying in words of their own that VectorCraft can't write the file again as it is, the file's own format named first; opening says nothing of it; an export in the file's own format over itself is refused for that format | the project owner's choice („Pytać najpierw (polecam)”): VectorCraft never writes either, so a file written over is gone as SEW or HUS for good, as a file whose opening lost something is (the 2026-10-22 rule) | writing over it unasked, as for a file of a format written | `fileio/embroidery/mod.rs` (`NOT_WRITTEN_NOTE`), `fileio/load.rs`, `fileio/export.rs`, `ui-egui/src/io/save.rs` (`ask_before_losing`); `writing_over_an_opened_hus_asks_first`, `writing_over_an_opened_sew_asks_first`, `replacing_an_opened_hus_asks_in_words_of_its_own`, `the_refusal_to_write_over_a_format_only_read_is_translated` |
 | 2026-11-26 | A HUS whose streams stop short of the records its header counts, or a SEW whose records run out before their end record, opens as far as it goes saying "the file ends early: the design may be incomplete", and writing over it asks first where writing is checked; a JEF cut short is unchanged | the project owner's choice („Otwierać z uwagą (polecam)”): two of the owner's files are cut short, and opened with no note a design missing its end could be sewn as whole | opening it saying nothing, as JEF does; refusing it | `format::Loss::EndsEarly`, `hus::losses`, `sew::losses`; `a_hus_or_sew_cut_short_says_so`, `cut_and_damaged_files` |
 | 2026-11-26 | A SEW gives its threads by block, as a JEF does: each block of records between colour changes takes the list's next thread, so colour changes in a row take one thread and one before the first record takes none, and a block of moves alone takes its thread too (opening leaves that block out); HUS's rule that every colour change moves on one colour is HUS's alone | the project owner's choice („Jak JEF, z opisem i testem (polecam)”): SEW's records are JEF's, read as JEF has read them, and no real SEW file has been seen to settle it otherwise; the KDE wiki's table of commands has a colour change "change to next thread in list", which word for word would move on one thread at each change, and is read as JEF's | each colour change moving on one thread, as HUS does | `format/sew.rs`; `colour_changes_in_a_row_take_one_thread` |
-| 2026-11-26 | The ways of writing that ask first or refuse before writing over the file an opened document came from are said as they are, and those that don't yet as a gap this PR leaves open: in the app, Save as PDF (and Export As › PDF with Use Artboards), Save for Office Documents, Export As › Text, Print to a PDF file (and `file.print` to a PostScript one) and the Export Selection command write their bytes themselves (`run_to_file`) and don't ask, given the file's path over the control channel or by MCP attached to the app, or from the menus for a file already named with an extension the route writes (their save panels give a typed `.sew` or `.hus` name the route's own; Export Selection's keeps it, then refuses SEW and HUS as formats it doesn't write); Save for Web, Export for Screens, the Asset Export panel and the exports of other kinds of file check nowhere; nor is another open document asked about when it is written over the file, unless it carries the opened one's check (a copy made by New Document from State, a restored recovery copy, a document New from Template opened from the file). The gap is every loss note's: upstream's own (its PDF, EPS and `.ai` notes) and the machine files' (PES, PEC, JEF, DST, VP3). Upstream has since made Save as PDF and Export As's PDF ask (e2ddeae50, 7840dd33a, after 73dc05859, the upstream this branch is built on), which the next upstream sync brings; a later PR closes the rest for every loss note (closed on 2026-11-27 but for Export for Screens and the Asset Export panel, left for the next PR, files of other kinds and other open documents: the rows of that day) | the project owner's choice („Opisać, naprawić osobno (polecam)”), after a check of the branch found the docs saying that every way of writing asks | closing it here for SEW and HUS alone; leaving the docs as they were | docs/embroidery.md › Which ways of writing check; `ui-egui/src/io/export.rs` (`run_to_file`), `ui-egui/src/print.rs`, `engine/src/cmd/webexport.rs` |
+| 2026-11-26 | The ways of writing that ask first or refuse before writing over the file an opened document came from are said as they are, and those that don't yet as a gap this PR leaves open: in the app, Save as PDF (and Export As › PDF with Use Artboards), Save for Office Documents, Export As › Text, Print to a PDF file (and `file.print` to a PostScript one) and the Export Selection command write their bytes themselves (`run_to_file`) and don't ask, given the file's path over the control channel or by MCP attached to the app, or from the menus for a file already named with an extension the route writes (their save panels give a typed `.sew` or `.hus` name the route's own; Export Selection's keeps it, then refuses SEW and HUS as formats it doesn't write); Save for Web, Export for Screens, the Asset Export panel and the exports of other kinds of file check nowhere; nor is another open document asked about when it is written over the file, unless it carries the opened one's check (a copy made by New Document from State, a restored recovery copy, a document New from Template opened from the file). The gap is every loss note's: upstream's own (its PDF, EPS and `.ai` notes) and the machine files' (PES, PEC, JEF, DST, VP3). Upstream has since made Save as PDF and Export As's PDF ask (e2ddeae50, 7840dd33a, after 73dc05859, the upstream this branch is built on), which the next upstream sync brings; a later PR closes the rest for every loss note (closed on 2026-11-27 and 2026-11-28 but for Export for Screens and the Asset Export panel, left for a later PR (the work list's entry), files of other kinds and other open documents: the rows of those days) | the project owner's choice („Opisać, naprawić osobno (polecam)”), after a check of the branch found the docs saying that every way of writing asks | closing it here for SEW and HUS alone; leaving the docs as they were | docs/embroidery.md › Which ways of writing check; `ui-egui/src/io/export.rs` (`run_to_file`), `ui-egui/src/print.rs`, `engine/src/cmd/webexport.rs` |
 | 2026-11-27 | While Apply to Similar Areas is hovered, the alike areas' outlines are drawn on the preview, under the inspector's popover, which hides those it lies over, as in #39; another way to show them is left for later | the project owner's choice („Na później (polecam)”): drawn above the popover, the outlines would cross its buttons and words | drawing them above the popover; moving the popover off them while the button is hovered | `image_window/preview.rs` (the outlines, drawn with the preview), `image_window/inspector.rs` (`similar_shown`); `the_similar_areas_are_outlined_while_the_button_is_hovered` |
-| 2026-11-27 | Every way of writing the document to a file a person picks or a request names asks the person before writing over the file the document was opened from when that loses something (any note of what opening left out, and an opened SEW's or HUS's own format), as Save As and Export As ask: also Save as PDF (and Export As › PDF with Use Artboards, which goes on in its dialog), Save for Office Documents, Export As › Text, Print… to a PDF file (and `file.print` to a PostScript one), Save for Web (about the file it writes under the name it was given) and the Export Selection command, after each route's own checks; the five dialogs whose OK asks leave the question open, a question that follows a save panel waits for an Enter of its own (Save As's too), and its OK writes with `acknowledgeLoss`. Over the control channel, or by MCP attached to the app, those routes refuse an agent in the engine's own words, as `document.export` does there, and open no question; the engine's `document.exportForWeb` refuses as `document.export` does, every file it writes checked before any. Export for Screens and the Asset Export panel, which can write over an opened PDF, EPS or `.ai` (never a SEW, a HUS or a machine file), get the PR right after this one; the presets dialogs' Export… is a known case (its question can't show); files of other kinds, and another open document written over the file, are left as they are | the project owner's choices: „Pytać najpierw (polecam)” and „Opisać, naprawić osobno (polecam)” (2026-11-26: ask first, and describe the ways that didn't check, a gap of every loss note, upstream's PDF, EPS and `.ai` notes too, for a PR of its own); „Odmawiać agentowi (polecam)” (2026-11-27: these routes refuse an agent over the control channel, as `document.export` does, since an agent can't see a question and the refusal tells it what to pass; Export As's own interface routes, `file.exportAs` and `app.export`, still ask there, as upstream has them); „Osobny PR zaraz po tym (polecam)” (2026-11-27: Export for Screens and the Asset Export panel in the next PR, which also looks at files of other kinds reached by a path a request names) | asking the person over the control channel too, as Save As and Export As do; asking for SEW and HUS alone; leaving Save as PDF to upstream's next sync, which brings only its question | `ui-egui/src/io/export.rs` (`run_to_file`, `ask_or_refuse_losing`), `ui-egui/src/print.rs`, `ui-egui/src/dialogs/print.rs`, `ui-egui/src/dialogs/save_for_web.rs`, `engine/src/cmd/webexport.rs` (`named_file`), `engine/src/cmd/fileio/load.rs` (`check_not_lossy_overwrite`); docs/embroidery.md › Which ways of writing check; `embroidery/tests_overwrite.rs`, `save_for_web_over_an_opened_hus_is_refused`, `save_for_web_names_the_file_it_writes_under_the_given_name` |
+| 2026-11-27 | Every way of writing the document to a file a person picks or a request names asks the person before writing over the file the document was opened from when that loses something (any note of what opening left out, and an opened SEW's or HUS's own format), as Save As and Export As ask: also Save as PDF (and Export As › PDF with Use Artboards, which goes on in its dialog), Save for Office Documents, Export As › Text, Print… to a PDF file (and `file.print` to a PostScript one), Save for Web and the Export Selection command. Over the control channel, or by MCP attached to the app, those routes refuse an agent in the engine's own words, as `document.export` does there. Export for Screens and the Asset Export panel, which can write over an opened PDF, EPS or `.ai` (never a SEW, a HUS or a machine file), get a PR of their own (the work list's entry) | the project owner's answers: „Pytać najpierw (polecam)” and „Opisać, naprawić osobno (polecam)” (2026-11-26: ask first, and describe the ways that didn't check, a gap of every loss note, upstream's PDF, EPS and `.ai` notes too, for a PR of its own); „Odmawiać agentowi (polecam)” (2026-11-27: these routes refuse an agent over the control channel, as `document.export` does, since an agent can't see a question and the refusal tells it what to pass; Export As's own interface routes, `file.exportAs` and `app.export`, still ask there, as upstream has them); „Osobny PR zaraz po tym (polecam)” (2026-11-27: Export for Screens and the Asset Export panel in a PR of their own, which also looks at files of other kinds reached by a path a request names; its place in the order was changed on 2026-11-28) | for the first: asking only for SEW and HUS, or describing the gap and leaving it; for the second: asking the person over the control channel too, as Save As and Export As do; for the third: folding Export for Screens and the Asset Export panel into this PR | docs/embroidery.md › Which ways of writing check; `embroidery/tests_overwrite.rs` |
+| 2026-11-27 | Choices made while building the routes' checks: each route's check comes after its own (a bad option keeps its dialog open, and an opened SEW or HUS exported in its own format is refused for that format); a dialog whose OK asks closes itself only while it is still the open dialog, so the question stays; Save for Web asks about the file its export writes under the name it was given (`webexport::named_file`: the lone image at the name, the page beside it, or the page at the name itself when it has no image), and the engine's `document.exportForWeb` checks every file it writes before writing any; the presets dialogs' Export… is a known case (its question can't show); files of other kinds, and another open document written over the file, are left as they are | the check before a route's own would ask about options that then fail; a dialog closed by its OK took the question with it; the name Save for Web is given is often not a file it writes | checking before the command; closing the dialogs first; asking about the given name | `ui-egui/src/io/export.rs` (`run_to_file`, `ask_or_refuse_losing`), `ui-egui/src/print.rs`, `ui-egui/src/dialogs/print.rs`, `ui-egui/src/dialogs/save_for_web.rs`, `engine/src/cmd/webexport.rs` (`named_file`); `save_for_web_checks_every_file_it_writes` and `save_for_web_refuses_a_later_file_before_it_writes_any` hold the every-file check, `save_for_web_names_the_file_it_writes_under_the_given_name` the named file |
+| 2026-11-28 | The research's four groups go into this PR: the routes that still wrote without asking (a PDF opened in part and a `.ai` another app wrote count as losses; every file an export or a save writes is checked before the first), a question habit can't answer, an agent that doesn't agree for the person, and the question's buttons and screen readers. Whoever chose the path decides who is asked: an agent that gave the path is refused, and the person who picked the file in a save panel, even one an agent's route opened, is asked, on every platform. The next PR after this one is the working file (a design opened from its machine file isn't saved over the working `.vectorcraft` of the same name), then Export for Screens and the Asset Export panel (the work list, in this order) | the project owner's answers of 2026-11-28: „Ciche trasy (polecam)”, „Odporne na odruch (polecam)”, „Agent nie za osobę (polecam)”, „Przyciski i dostępność”; „Pytać osobę (polecam)”; „Plik roboczy (polecam)” | for the groups: leaving any of them to a later PR; for who is asked: the panel's timing deciding (refused on Windows, asked on macOS and Linux), or refusing every route an agent sent; for the order: Export for Screens first, as agreed on 2026-11-27 | docs/embroidery.md › Which ways of writing check; the work list; `embroidery/tests_overwrite.rs` (`the_person_who_picked_the_file_is_asked`) |
+| 2026-11-28 | Choices made while building the question and the checks: the question is a dialog kind of its own (`embroidery/replace_opened.rs`) with no default button, so no Enter answers it, not even on a button that has the keyboard (Space and a click do), and Escape cancels; its buttons answer once armed, as the Live bar's question; Cancel shows again the dialog whose OK asked it and says that nothing was written; a save panel's name completed to the opened file asks one question, the loss's, its heading leading with the loss; Replace Anyway (destructive), Save As… and Cancel in the platform's order; the keyboard kept in it as egui's modal layer and given back after; an alert dialog for screen readers; every note listed, with `document.overwriteLosses` saying them without writing; only the person at the keyboard can press Replace Anyway; an action never keeps `acknowledgeLoss`; the notes of a PDF opened in part or a `.ai` another app wrote under "Opening it left out:"; Export As asking about an artboard's file once its export is encoded | Apple asks for no default where people must read an alert and never Cancel as the default; Microsoft for the safest default, the action left and Cancel right, and "anyway" wording; the Live bar's arming already holds; the restored dialog keeps the options entered; one warning per condition; the WAI-ARIA dialog patterns; the engine's errors carry text only, so the refusal keeps its three notes and the command gives the list; a yes is for one moment and one file | Enter answering Cancel (the Windows way); a window drawn outside the shared frame; giving the refusal the list as data (every caller of `EngineError` would change); asking an agent's `acknowledgeLoss` of the person (an API change, on the work list); predicting Export As's file names before encoding | `embroidery/replace_opened.rs`, `ui-egui/src/io/save.rs`, `ui-egui/src/io/export.rs`, `ui-egui/src/dialogs.rs`, `engine/src/command_sets.rs`, `engine/src/cmd/fileio/load.rs`, `pdfimport.rs`, `export.rs`, `save.rs`, `commands.rs`; `every_file_an_export_or_a_save_writes_is_checked_first` and `export_as_with_artboards_asks_about_each_file_it_writes` hold the every-file check |
 
 ## Clean-room for embroidery
 
@@ -1067,33 +1121,56 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     for its tests only), so that the window ends above the hint line and the status bar, as the
     app's menus stop above them (`image_window/frame.rs`'s `placed`;
     `the_window_ends_above_the_hint_line`).
-- **Writing a command's output over the opened file** (Decisions register, 2026-11-27; each hook
-  marked "VectorCraft Stitch"):
+- **Writing a command's output over the opened file** (Decisions register, 2026-11-27 and
+  2026-11-28; each hook marked "VectorCraft Stitch"):
   - `ui-egui/src/io/export.rs`: `run_to_file` takes the route its question runs again (`again`) and
-    returns `ToFile` (written, or asked about). Its check (`ask_or_refuse_losing`: the person asked,
-    an agent refused) sits between the command and the write, and a question after its own save
-    panel is marked `opened_by_panel`. `save_command_output` returns `{path}` or `{pending}`, so
-    `menus/run.rs`'s Export Selection and Save for Office arms take its value as it is;
-    `export_pdf` names `file.export.pdf`. `io.rs` re-exports `ToFile` and `ask_or_refuse_losing`.
-  - `io/save.rs`: Save As's loss question after its save panel is marked `opened_by_panel`.
+    returns `ToFile` (written, or asked about). Its check (`ask_or_refuse_losing`) sits between the
+    command and the write, and is told whether a save panel picked the path (`from_panel`, apart
+    from upstream's `picked` below it): the person who picked it is asked, an agent that gave it is
+    refused. `save_command_output` returns `{path}` or `{pending}`, so `menus/run.rs`'s Export
+    Selection and Save for Office arms take its value as it is; `export_pdf` names
+    `file.export.pdf`. `io.rs` re-exports `ToFile` and `ask_or_refuse_losing`. Export As (`export`)
+    takes the opened file's losses (`fileio::OpenedLosses`) into its background work, which, once
+    the files are named, writes none when one is the opened file and answers `ASKS_ABOUT`; its
+    completion then asks about that file (`ask_before_losing_about`).
+  - `io/save.rs`: `ask_before_losing` opens the question of its own kind
+    (`embroidery::replace_opened`), its heading leading with what is lost, every note listed, its
+    line over them chosen for a file opened in part (`fileio::OPENED_IN_PART_NOTES`);
+    `ask_before_losing_about` asks about one of a write's files and runs it again with its own path.
+    `pick_finished` leaves its replace question out for the opened file when writing it loses
+    something (`loses_writing`), since the route asks about it next.
+  - `dialogs.rs`: the question's registry row (`ReplaceOpenedFile`), and `cancel` telling it it was
+    cancelled (the status line). `tests/save.rs`: upstream's test of Save As's question expects its
+    kind and clicks OK, since Enter doesn't answer it.
   - `print.rs`'s `run` passes `acknowledgeLoss` on to the engine, and `menus/ui_commands.rs`'s
     `file.print` doc names it. The Text Export, Save for Office, Save PDF, Print and Save for Web
     dialogs close themselves only while they are still the open dialog.
   - `dialogs/save_for_web.rs`'s `save` asks or refuses about the file `webexport::named_file`
-    names, marked after a panel. The engine's `cmd/webexport.rs` has `named_file`, checks every file
-    before writing any (`target_of`, upstream's rule moved into a closure, marked where it is used),
-    and `document.exportForWeb`'s params doc names `acknowledgeLoss`. `cmd/fileio/load.rs`'s
-    `check_not_lossy_overwrite` is public, re-exported so in `fileio.rs`.
+    names (`from_panel` as above). The engine's `cmd/webexport.rs` has `named_file`, checks every
+    file before writing any (`target_of`, upstream's rule moved into a closure, marked where it is
+    used), and `document.exportForWeb`'s params doc names `acknowledgeLoss`.
+  - The engine: `cmd/fileio/load.rs`'s `check_not_lossy_overwrite` is public and words its refusal
+    through `lossy_overwrite`, which `OpenedLosses` shares (the opened file and its losses, carried
+    by a write apart from the session); `overwrite_losses_of` answers `document.overwriteLosses`
+    (its row in `cmd/fileio/commands.rs`); `open_loaded` adds the notes of a PDF opened in part and
+    of a `.ai` another app wrote (`cmd/fileio/pdfimport.rs`'s notes and `LoadOptions::left_out`)
+    and sets `source_path` once every loss is known. `cmd/fileio/export.rs`'s `export` checks every
+    file it names before writing; `cmd/fileio/save.rs`'s `SavePlan` says whether the save was
+    acknowledged (`recovery.rs`'s plan: never) and `SaveJob` carries `opened` to check every file
+    in `write`. `fileio.rs` re-exports these. `command_sets.rs` leaves `acknowledgeLoss` out of
+    every recorded action (`ANSWERS`).
   - The next sync meets upstream's e2ddeae50 and 7840dd33a there. They rewrite `export_pdf` to ask
     itself (a given path before the command runs, a picked one after) and give `save_pdf.rs`'s
     `confirm` the same "only while it is the open dialog" line. Take upstream's `export_pdf` and
     that line (dropping the fork's mark on it); call `ask_or_refuse_losing` in place of each of its
-    two `ask_before_losing`, so that an agent's Save as PDF is still refused; check a given path
-    after the command, as this fork does (a bad option keeps its dialog open, as docs/embroidery.md
-    says), or reword that sentence there; and mark the picked path's question `opened_by_panel`.
-    e2ddeae50's art-bounds page (`export_art`, then `io::export`) is Export As's own route, so it
-    asks an agent over the control channel, as `file.exportAs` does: docs/embroidery.md's Asks
-    first and Refused bullets (the Save PDF dialog's OK) say so then.
+    two `ask_before_losing`, passing whether the path was picked, so that an agent's given path is
+    still refused and a person's pick asked; and check a given path after the command, as this fork
+    does (a bad option keeps its dialog open, as docs/embroidery.md says), or reword that sentence
+    there. Its questions are then the fork's own kind, through `ask_before_losing`, which no Enter
+    answers, so they need no `opened_by_panel` mark. e2ddeae50's art-bounds page (`export_art`, then
+    `io::export`) is Export As's own route, so it asks an agent over the control channel, as
+    `file.exportAs` does: docs/embroidery.md's Asks first and Refused bullets (the Save PDF dialog's
+    OK) say so then.
   - It meets b39bfbed4 too. In `text_export.rs`'s `confirm`, take its choice of `id`
     (`document.exportSelection` from Export Selection) and keep this fork's "only while it is the
     open dialog" line (`save_command_output` runs `id` again). Its new no-params Export Selection
@@ -1103,8 +1180,9 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     be `file.exportAs` for the PES, and docs/embroidery.md's Export Selection lines to say so. In
     `io.rs` its `EXPORT_SELECTION` and `selection_path` join the re-export block beside this fork's
     line, and in `io/export.rs` its `selection_path` lands where `ToFile` is: keep both.
-  - Keep `answering_control` in `ask_or_refuse_losing`, not 12c4c06fc's `automation_asked()`: a
-    save panel an agent opened is answered by the person, who should be asked.
+  - Keep `answering_control` and the picked path in `ask_or_refuse_losing`, not 12c4c06fc's
+    `automation_asked()` alone: a save panel an agent's route opened is answered by the person, who
+    is asked (the project owner's choice of 2026-11-28).
 - **Upstream split its large files into modules on 2026-10-26** (some fifty commits, each titled
   `refactor(<crate>): move <file> items to …`); the 2026-11-02 sync moved every hook with the
   function it sits in, and the lists above name their new homes. A file split again meets the

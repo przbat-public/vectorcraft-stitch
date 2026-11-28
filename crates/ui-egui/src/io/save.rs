@@ -282,6 +282,9 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
     }
     let chosen = plan(app, mode, &acknowledged(&q))?;
     if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing(app, path, save_command(mode), &q)) {
+        // VectorCraft Stitch: the question follows the save panel, so the Enter that closed the
+        // panel, still held, doesn't answer it (as the options dialog below is marked).
+        crate::dialogs::opened_by_panel(app);
         return Ok(r);
     }
     if ask && asks_options(mode, chosen.format) {

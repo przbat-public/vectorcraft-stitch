@@ -41,6 +41,8 @@ const OFFICE_PPI: u32 = 72;
 const TEXT_EXPORT: &str = "txtOptions";
 /// The kind of the Print dialog (`dialogs/print.rs`, whose kind is the dialogs' own).
 const PRINT_DIALOG: &str = "print";
+/// The kind of the Save PDF dialog (`dialogs/save_pdf.rs`, a private module).
+const SAVE_PDF_DIALOG: &str = "savePdf";
 /// What a file marked as opened holds before anything writes over it.
 const AS_OPENED: &[u8] = b"as opened";
 /// The note a document marked as opened carries, as if opening its file had left text out.
@@ -296,7 +298,9 @@ fn save_for_office_and_print_to_a_file_ask_first() {
 #[test]
 fn export_as_pdf_with_artboards_and_text_ask_first() {
     let d = dir("export-as");
-    for (format, name, kind, again) in [("pdf", "opened.pdf", "savePdf", "file.export.pdf"), ("txt", "opened.txt", TEXT_EXPORT, "document.export")] {
+    for (format, name, kind, again) in
+        [("pdf", "opened.pdf", SAVE_PDF_DIALOG, "file.export.pdf"), ("txt", "opened.txt", TEXT_EXPORT, "document.export")]
+    {
         let mut app = app();
         let path = marked_as_opened(&mut app, &d, name);
         app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
@@ -330,6 +334,85 @@ fn print_to_a_file_from_its_dialog_asks_first() {
     assert_eq!(read(&path), AS_OPENED, "nothing is printed before OK");
     ok(&mut app);
     assert!(read(&path).starts_with(PDF_MAGIC));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save as PDF's dialog with no path, its save panel (`run_to_file`'s own) picking the file the
+/// document was opened from, as upstream's 7840dd33a tests it: the question is the open dialog and
+/// the file is untouched; OK writes the PDF.
+#[test]
+fn save_as_pdf_picking_the_opened_file_in_its_panel_asks_first() {
+    let d = dir("pdf-picked");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    crate::dialogs::open_save_pdf(&mut app, &json!({})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], dialogs::confirm::KIND);
+    assert!(question(&app).contains(HIDDEN_TYPE), "{}", question(&app));
+    assert_eq!(runs_on_ok(&app), "file.export.pdf");
+    assert_eq!(read(&path), AS_OPENED, "nothing is written before OK");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// One frame of the dialogs with Enter pressed (`pressed`) or let go.
+fn enter(app: &mut VectorcraftApp, ctx: &egui::Context, pressed: bool) {
+    let key = egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed, repeat: false, modifiers: Default::default() };
+    let mut out = ctx.run_ui(egui::RawInput { events: vec![key], ..Default::default() }, |ui| dialogs::show(app, ui.ctx()));
+    out.textures_delta.clear();
+}
+
+/// The question a save panel's pick raised over `path` (which holds `before`), with the Enter that
+/// closed the panel still held: that Enter leaves the question open and the file as it was, and
+/// Enter let go and pressed again answers OK, which writes the file (as upstream's
+/// `the_enter_that_closed_the_save_panel_does_not_confirm_the_options` has it for the options).
+fn held_enter_waits(app: &mut VectorcraftApp, path: &str, before: &[u8], route: &str) {
+    let ctx = egui::Context::default();
+    crate::theme::install_fonts(&ctx);
+    assert!(!question(app).is_empty(), "{route}: the question asks");
+    enter(app, &ctx, true);
+    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(dialogs::confirm::KIND), "{route}: the Enter still held isn't the question's");
+    assert_eq!(read(path), before, "{route}: nothing written");
+    enter(app, &ctx, false);
+    enter(app, &ctx, true);
+    crate::background::wait_all(app);
+    assert!(app.ui.dialog.is_none(), "{route}: Enter pressed again answers OK");
+    assert_ne!(read(path), before, "{route}: and writes");
+}
+
+/// The question that follows a save panel waits for an Enter of its own: Export Selection from the
+/// Command Palette (the panel picking the opened PES), and Save As, Save as PDF's dialog with no
+/// path, Print… and Save for Web, the panel picking the file a new document is marked as opened from.
+#[test]
+fn the_enter_that_closed_the_save_panel_does_not_answer_the_question() {
+    let d = dir("held-enter");
+    // In a block of its own, so that `app` below is the function again.
+    {
+        let mut app = app();
+        let bytes = pes_file();
+        let path = opened(&mut app, &d, "design.pes", &bytes);
+        let picked = path.clone();
+        app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+        app.run("document.exportSelection", json!({})).unwrap();
+        held_enter_waits(&mut app, &path, &bytes, "document.exportSelection");
+    }
+    for (route, name) in
+        [("file.saveAs", "opened.pdf"), (SAVE_PDF_DIALOG, "opened.pdf"), (PRINT_DIALOG, "opened.pdf"), ("file.saveForWeb", "opened.png")]
+    {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, name);
+        match route {
+            SAVE_PDF_DIALOG => crate::dialogs::open_save_pdf(&mut app, &json!({})).map(|_| ()).unwrap(),
+            PRINT_DIALOG => app.run("file.print", json!({})).map(|_| ()).unwrap(),
+            "file.saveForWeb" => app.run(route, json!({"format": "png24"})).map(|_| ()).unwrap(),
+            _ => app.run(route, json!({})).map(|_| ()).unwrap(),
+        }
+        // A dialog's own OK, then the save panel.
+        if matches!(route, SAVE_PDF_DIALOG | PRINT_DIALOG) {
+            dialogs::confirm(&mut app).unwrap();
+        }
+        held_enter_waits(&mut app, &path, AS_OPENED, route);
+    }
     std::fs::remove_dir_all(d).ok();
 }
 

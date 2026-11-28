@@ -159,6 +159,8 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
         return Ok(json!({ "files": names, "bytes": r["bytes"], "warnings": r["warnings"] }));
     }
     let ext = if s.output == WebOutput::Html { "html" } else { s.format.ext() };
+    // VectorCraft Stitch: whether the save panel picks the path, which the question then follows.
+    let picked = path.is_none();
     let path = io::target_path(app, path, ext)?;
     // VectorCraft Stitch: the file this export writes under the name it was given (the lone image
     // at `path`, or the HTML page beside it: `webexport::named_file`) not over the file the document
@@ -170,6 +172,10 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
     if let Some(target) = named
         && let Some(r) = io::ask_or_refuse_losing(app, &target, "file.saveForWeb", &p)?
     {
+        // The Enter that closed the save panel, still held, doesn't answer it.
+        if picked {
+            crate::dialogs::opened_by_panel(app);
+        }
         return Ok(r);
     }
     if let Some(o) = p.as_object_mut() {

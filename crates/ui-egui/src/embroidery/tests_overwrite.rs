@@ -917,6 +917,51 @@ fn save_for_web_asks_only_about_the_file_it_writes() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save as PDF's options with no path: its save panel picks one (with no options at all, the
+/// command opens the Save PDF dialog instead).
+fn no_path() -> Value {
+    json!({"viewAfterSaving": false})
+}
+
+/// Whoever chose the path decides who is asked. Over the control channel, a route with no path
+/// whose save panel the person answered with the opened file asks the person, whether the panel
+/// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run
+/// the route again with the answer), and nothing is written before the person's Replace Anyway; the
+/// agent that sent the route can't answer it. (Given the path by the agent, the route is refused: the
+/// next test.)
+#[test]
+fn the_person_who_picked_the_file_is_asked() {
+    let d = dir("who-picked");
+    // At once.
+    {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": no_path()}));
+        assert!(r["ok"] == true && r["result"]["pending"] == LOSS_QUESTION, "the person asked: {r}");
+        assert_eq!(read(&path), AS_OPENED, "nothing written yet");
+        let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+        assert!(r["ok"] == false && kind(&app) == Some(LOSS_QUESTION), "the agent can't answer: {r}");
+        ok(&mut app);
+        assert!(read(&path).starts_with(PDF_MAGIC), "the person's answer writes");
+    }
+    // Later.
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "later.pdf");
+    let (shown, panels) = std::sync::mpsc::channel::<Sender<Vec<String>>>();
+    app.services.start_pick = Some(Box::new(move |_| {
+        let (answer, picked) = std::sync::mpsc::channel();
+        shown.send(answer).ok()?;
+        Some(picked)
+    }));
+    request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": no_path()}));
+    assert_eq!(read(&path), AS_OPENED, "nothing written while the panel shows");
+    panels.try_recv().expect("the save panel shown").send(vec![path.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the person asked once the panel answers");
+    assert_eq!(read(&path), AS_OPENED, "nothing written yet");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
 /// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file. An agent's OK on a

@@ -171,8 +171,8 @@ pub(crate) enum ToFile {
 // VectorCraft Stitch: `again`, and the question before writing over the opened file.
 pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: &str, mut params: Value) -> Result<ToFile, String> {
     let mut path = params.as_object_mut().and_then(|o| o.remove("path")).and_then(|p| p.as_str().map(str::to_string));
-    // VectorCraft Stitch: whether a save panel picks the path (below), which the question follows.
-    let picked = path.is_none();
+    // VectorCraft Stitch: whether a save panel picks the path (below): the person chose it then.
+    let from_panel = path.is_none();
     let selection = id == "document.exportSelection";
     let given = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
     let ext = given.map_or(ext, |f| f.extensions[0]);
@@ -193,12 +193,7 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: 
     };
     // VectorCraft Stitch: after the command, so that a format only read (a HUS's own) is refused
     // for its format first, and before the bytes are written.
-    if let Some(r) = ask_or_refuse_losing(app, &path, again, &params)? {
-        // As a dialog that follows a save panel is marked (Export As's options): the Enter that
-        // closed the panel, still held, doesn't answer the question.
-        if picked {
-            crate::dialogs::opened_by_panel(app);
-        }
+    if let Some(r) = ask_or_refuse_losing(app, &path, again, &params, from_panel)? {
         return Ok(ToFile::Asked(r));
     }
     write_reporting(app, &path, &bytes)?;
@@ -207,12 +202,15 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: 
 
 /// VectorCraft Stitch: before writing `path` over the file the active document was opened from,
 /// when that loses something (what opening left out, or a SEW's or HUS's own format, which
-/// VectorCraft doesn't write), as Save As and Export As check it: a request an agent sent and waits
-/// on is refused in the engine's own words, as `document.export` is over the control channel, and
-/// the person is asked, the question's OK running the route `again` with `params`, `path` and
-/// `acknowledgeLoss` → `Some({pending})` while it asks, `None` when nothing is lost.
-pub(crate) fn ask_or_refuse_losing(app: &mut VectorcraftApp, path: &str, again: &str, params: &Value) -> Result<Option<Value>, String> {
-    if !app.ui.answering_control {
+/// VectorCraft doesn't write), as Save As and Export As check it. Whoever chose the path decides
+/// who is asked (the project owner's choice): a path the person picked in a save panel
+/// (`picked`), even one an agent's route opened, and any path while no agent's request is being
+/// answered, ask the person, the question's Replace Anyway running the route `again` with
+/// `params`, `path` and `acknowledgeLoss`; a path an agent gave in its request is refused in the
+/// engine's own words, as `document.export` is over the control channel → `Some({pending})` while
+/// it asks, `None` when nothing is lost.
+pub(crate) fn ask_or_refuse_losing(app: &mut VectorcraftApp, path: &str, again: &str, params: &Value, picked: bool) -> Result<Option<Value>, String> {
+    if picked || !app.ui.answering_control {
         return Ok(ask_before_losing(app, path, again, params));
     }
     match app.session.active() {

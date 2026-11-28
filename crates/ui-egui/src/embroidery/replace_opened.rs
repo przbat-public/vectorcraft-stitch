@@ -297,6 +297,11 @@ const BUTTON_PADDING: f32 = 32.0;
 const BUTTON_CORNER: u8 = 6;
 /// How much of the error colour a destructive button shows while hovered: a shade darker.
 const HOVER_SHADE: f32 = 0.85;
+/// How much of the error colour Replace Anyway's fill shows: a darker shade of it, so that its white
+/// words reach WCAG 2.2's 4.5:1 for text of their size (success criterion 1.4.3,
+/// https://www.w3.org/TR/WCAG22/#contrast-minimum): about 4.9:1 on the app's error colour, which
+/// itself gives about 4.0:1. An estimate, held by `replace_anyways_words_are_readable_on_its_fill`.
+const DESTRUCTIVE_SHADE: f32 = 0.88;
 
 /// The ring around the button that has the keyboard: its width and its gap from the button, points.
 const RING_WIDTH: f32 = 2.0;
@@ -388,16 +393,23 @@ fn ringed(ui: &egui::Ui, r: &egui::Response) {
     }
 }
 
-/// The button that replaces the file, in the destructive style: the error colour with white words,
-/// never the accent of a routine OK.
+/// Replace Anyway's fill: a darker shade of the error colour ([`DESTRUCTIVE_SHADE`]), darker still
+/// while `hovered` ([`HOVER_SHADE`]).
+pub(super) fn destructive_fill(t: &Tokens, hovered: bool) -> egui::Color32 {
+    let share = if hovered { DESTRUCTIVE_SHADE * HOVER_SHADE } else { DESTRUCTIVE_SHADE };
+    let shade = |c: u8| (f32::from(c) * share).round().clamp(0.0, 255.0) as u8;
+    let e = t.error;
+    egui::Color32::from_rgb(shade(e.r()), shade(e.g()), shade(e.b()))
+}
+
+/// The button that replaces the file, in the destructive style: a shade of the error colour with
+/// white words, never the accent of a routine OK.
 fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let t = Tokens::get(ui.ctx());
     let galley = ui.painter().layout_no_wrap(text.to_string(), crate::theme::semibold(12.5), egui::Color32::WHITE);
     let size = egui::vec2((galley.size().x + BUTTON_PADDING).max(BUTTON_LEAST_WIDTH), BUTTON_HEIGHT);
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
-    let shade = |c: u8| (f32::from(c) * HOVER_SHADE).round().clamp(0.0, 255.0) as u8;
-    let e = t.error;
-    let fill = if resp.hovered() { egui::Color32::from_rgb(shade(e.r()), shade(e.g()), shade(e.b())) } else { e };
+    let fill = destructive_fill(&t, resp.hovered());
     ui.painter().rect_filled(rect, egui::CornerRadius::same(BUTTON_CORNER), fill);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, egui::Color32::WHITE);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));

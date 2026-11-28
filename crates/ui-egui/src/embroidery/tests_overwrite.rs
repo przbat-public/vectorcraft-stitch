@@ -745,6 +745,35 @@ fn cancel_on_the_question_brings_back_the_options_dialog() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Replace Anyway's white words reach WCAG 2.2's 4.5:1 against its fill, hovered or not, in every
+/// theme (success criterion 1.4.3, https://www.w3.org/TR/WCAG22/#contrast-minimum).
+#[test]
+fn replace_anyways_words_are_readable_on_its_fill() {
+    for b in crate::theme::Brightness::ALL {
+        let t = crate::theme::Tokens::for_brightness(b);
+        for hovered in [false, true] {
+            let ratio = contrast(egui::Color32::WHITE, super::replace_opened::destructive_fill(&t, hovered));
+            assert!(ratio >= WCAG_TEXT_CONTRAST, "{}, hovered {hovered}: {ratio:.2}:1", b.label());
+        }
+    }
+}
+
+/// WCAG 2.2's least contrast for text under 18 points, or 14 points bold: 4.5:1.
+const WCAG_TEXT_CONTRAST: f64 = 4.5;
+
+/// The contrast of `a` against `b`, as WCAG 2.2 measures it: their relative luminances, each plus
+/// 0.05, the lighter over the darker (https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio and
+/// https://www.w3.org/TR/WCAG22/#dfn-relative-luminance, whose sRGB coefficients these are).
+fn contrast(a: egui::Color32, b: egui::Color32) -> f64 {
+    let linear = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.04045 { s / 12.92 } else { ((s + 0.055) / 1.055).powf(2.4) }
+    };
+    let luminance = |c: egui::Color32| 0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b());
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
 /// The heading of the question before writing over the file named `name`.
 fn heading(name: &str) -> String {
     crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", name)])

@@ -762,6 +762,55 @@ fn an_action_recorded_through_the_question_keeps_no_yes() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// A step saved with the yes to writing over the opened file (`acknowledgeLoss`) never plays it: in
+/// a set file loaded with `ui.actionSet.load`, or in a set kept with the preferences, played with
+/// `ui.action.play` over the opened file, it is refused in the engine's words and the file stays as
+/// it was. Batch… plays the same steps (`included_commands`), without the yes too.
+#[test]
+fn a_saved_steps_yes_is_never_played() {
+    let d = dir("saved-yes");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.txt");
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let params = json!({"path": path, "format": "txt", "acknowledgeLoss": true});
+    let step = json!({"command": "document.export", "params": params});
+    let file =
+        json!({"format": crate::panels::actions::ACTIONS_EXT, "version": 1, "name": "Shared", "actions": [{"name": "Export", "steps": [step]}]});
+    app.run(crate::panels::actions::LOAD_SET, json!({"data": file.to_string()})).unwrap();
+    let kept = crate::panels::actions::Action::new("Kept export", vec![("document.export".into(), params)]);
+    app.ui.action_sets.push(crate::panels::actions::ActionSet::new("Kept", vec![kept]));
+    for name in ["Export", "Kept export"] {
+        let e = app.run(crate::panels::actions::PLAY_ACTION, json!({"action": name})).unwrap_err();
+        assert!(e.contains("acknowledgeLoss: true"), "{name}: refused in the engine's words: {e}");
+        assert_eq!(read(&path), AS_OPENED, "{name}: nothing written");
+    }
+    let batch = app.ui.action_sets.iter().flat_map(|s| &s.actions).flat_map(|a| a.included_commands()).collect::<Vec<_>>();
+    assert!(batch.iter().all(|step| step["params"].get("acknowledgeLoss").is_none()), "what Batch… plays: {batch:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// An action recorded with the Actions panel while the person answered Replace Anyway (Text Export
+/// over the opened file), and played with `ui.action.play`, is refused: the recording keeps no yes.
+#[test]
+fn an_action_recorded_in_the_panel_through_the_question_is_refused() {
+    let d = dir("recorded-panel");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.txt");
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let name = app.run(crate::panels::actions::START_RECORDING, json!({})).unwrap()["name"].as_str().unwrap().to_string();
+    let fields = json!({"format": "txt", "path": path, "encoding": "utf8", "lineEndings": "lf", "selectionOnly": false});
+    app.ui.dialog = Some(Dialog::new(TEXT_EXPORT, fields));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    ok(&mut app);
+    assert_ne!(read(&path), AS_OPENED, "Replace Anyway wrote");
+    app.run(crate::panels::actions::STOP_RECORDING, json!({})).unwrap();
+    std::fs::write(&path, AS_OPENED).unwrap();
+    let e = app.run(crate::panels::actions::PLAY_ACTION, json!({"action": name})).unwrap_err();
+    assert!(e.contains("acknowledgeLoss: true"), "refused in the engine's words: {e}");
+    assert_eq!(read(&path), AS_OPENED, "nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question's buttons say what they do: Replace Anyway (no OK), Save As… and Cancel, in the
 /// platform's order: on Windows the action first and Cancel last, on macOS and Linux Cancel just
 /// before the action. Save As… writes the route's output with the options its dialog had (a PDF 1.4)

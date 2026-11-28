@@ -1158,7 +1158,10 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     file it names before writing; `cmd/fileio/save.rs`'s `SavePlan` says whether the save was
     acknowledged (`recovery.rs`'s plan: never) and `SaveJob` carries `opened` to check every file
     in `write`. `fileio.rs` re-exports these. `command_sets.rs` leaves `acknowledgeLoss` out of
-    every recorded action (`ANSWERS`).
+    every recorded action, an `action.batch`'s steps too (`ANSWERS`, `strip_answers`, which
+    `lib.rs` re-exports, marked), and `ui-egui/src/panels/actions.rs`'s `included_commands`
+    (marked) plays saved steps without it, from a set file or the preferences, at every speed
+    and in Batch….
   - The next sync meets upstream's e2ddeae50 and 7840dd33a there. They rewrite `export_pdf` to ask
     itself (a given path before the command runs, a picked one after) and give `save_pdf.rs`'s
     `confirm` the same "only while it is the open dialog" line. Take upstream's `export_pdf` and

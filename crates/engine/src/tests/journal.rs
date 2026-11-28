@@ -1156,3 +1156,20 @@ fn an_action_never_keeps_a_yes_to_writing_over_the_opened_file() {
     assert!(action.iter().all(|(_, p)| !kept(p)), "an action never does: {action:?}");
     std::fs::remove_dir_all(d).ok();
 }
+
+/// VectorCraft Stitch: Batch… recorded into an action (`action.batch`, journaled with its commands
+/// as `command.batch` is) keeps no yes in its steps either.
+#[test]
+fn an_action_batch_recorded_keeps_no_yes() {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    let start = s.journal.len();
+    let export = json!({"path": "/batch/a.svg", "format": "svg"});
+    let mut yes = export.clone();
+    yes["acknowledgeLoss"] = json!(true);
+    s.journal.push(("action.batch".into(), json!({"source": "datasets", "commands": [{"command": "document.export", "params": yes}]})));
+    let action = s.journal_for_action(start);
+    let [(id, p)] = &action[..] else { panic!("one step: {action:?}") };
+    assert_eq!(id, "action.batch");
+    assert_eq!(p["commands"][0]["params"], export, "its step keeps no yes");
+}

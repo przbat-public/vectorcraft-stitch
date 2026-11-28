@@ -60,15 +60,38 @@ const REPLAY_ONLY: [(&str, &str); 26] = [
 /// VectorCraft Stitch: params that answer a question for the moment they are given, whatever the
 /// command: `acknowledgeLoss`, the yes to writing over the file the document was opened from
 /// although that loses something. The journal keeps them, so that a replay does what was done; an
-/// action leaves them out, so that playing it later, over another opened file, asks again.
+/// action leaves them out, so that playing it later, over another opened file, is refused there,
+/// and a step saved with one (in a set file, or recorded before) never plays it ([`strip_answers`]).
 const ANSWERS: [&str; 1] = ["acknowledgeLoss"];
 
+/// VectorCraft Stitch: `p`, the params of command `id`, without the [`ANSWERS`]; a `command.batch`'s
+/// or an `action.batch`'s steps' too (batches don't nest: one level of steps). An action records
+/// its steps through it, and the interface plays saved steps through it.
+pub fn strip_answers(id: &str, p: &mut Value) {
+    let strip = |p: &mut Value| {
+        if let Value::Object(m) = p {
+            m.retain(|k, _| !ANSWERS.contains(&k.as_str()));
+        }
+    };
+    strip(p);
+    if matches!(id, "command.batch" | "action.batch")
+        && let Some(Value::Array(steps)) = p.get_mut("commands")
+    {
+        for step in steps {
+            if let Some(p) = step.get_mut("params") {
+                strip(p);
+            }
+        }
+    }
+}
+
 /// `p`, the params of command `id`, without its [`REPLAY_ONLY`] values (a batch: its steps').
-// VectorCraft Stitch: and without the [`ANSWERS`], for every command.
 pub(crate) fn strip_replay_only(id: &str, p: &mut Value) {
+    // VectorCraft Stitch: and without the [`ANSWERS`], for every command, a batch's steps' too.
+    strip_answers(id, p);
     let strip = |id: &str, p: &mut Value| {
         if let Value::Object(m) = p {
-            m.retain(|k, _| !ANSWERS.contains(&k.as_str()) && !REPLAY_ONLY.iter().any(|&(c, key)| c == id && key == k));
+            m.retain(|k, _| !REPLAY_ONLY.iter().any(|&(c, key)| c == id && key == k));
         }
     };
     strip(id, p);

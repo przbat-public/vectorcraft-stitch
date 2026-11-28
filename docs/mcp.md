@@ -8478,7 +8478,8 @@ attached are refused the same way, while Export As's own routes, `file.exportAs`
 Save As does, and so does any of those routes whose save panel the person answered, though the agent sent it. The
 question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent's
 `ui.dialog.confirm` on it, or a click its input made, is refused and leaves it open. A recorded action never keeps
-`acknowledgeLoss`. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
+`acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file
+`ui.actionSet.load` reads or a set kept with the preferences, plays without it, so it is refused there. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
 every note of what (a refusal quotes three). A PDF opened in part and a `.ai` another app wrote count as losses too.
 `document.exportForScreens` and `assets.export` don't check yet (a later PR), nor do the exports of other kinds of
 file: [embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings

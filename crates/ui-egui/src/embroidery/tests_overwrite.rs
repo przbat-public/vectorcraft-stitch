@@ -11,6 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+use egui::accesskit::{self, Node, NodeId, Role};
 use serde_json::{Value, json};
 use vectorcraft_engine::{EMBROIDERY_LOSS_NOTES, EMBROIDERY_NOT_WRITTEN_NOTE, Session};
 use vectorcraft_testkit::machine_files::{Lzh, hus};
@@ -437,6 +438,143 @@ fn enter_never_answers_the_question() {
         }
         enter_never_answers(&mut app, &path, AS_OPENED, route);
     }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The room the app's window has in the frame tests.
+const SCREEN: egui::Vec2 = egui::vec2(1600.0, 900.0);
+/// A frame's length in the frame tests, seconds (a 60 Hz screen's).
+const FRAME: f64 = 1.0 / 60.0;
+
+/// A context for whole frames of the app, its accessibility tree on.
+fn frame_context() -> egui::Context {
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    ctx
+}
+
+/// One whole frame of the app (its logic and its window) at `time`, in seconds, with `events` →
+/// the nodes of its accessibility tree.
+fn app_frame(app: &mut VectorcraftApp, ctx: &egui::Context, time: f64, events: Vec<egui::Event>) -> Vec<(NodeId, Node)> {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
+    let raw = egui::RawInput { time: Some(time), screen_rect: Some(screen), events, ..Default::default() };
+    let mut out = ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+    out.platform_output.accesskit_update.map(|u| u.nodes).unwrap_or_default()
+}
+
+/// The button labelled `label` among `nodes`.
+fn button<'a>(nodes: &'a [(NodeId, Node)], label: &str) -> (NodeId, &'a Node) {
+    let found = nodes.iter().find(|(_, n)| n.role() == Role::Button && n.label() == Some(label));
+    found.map(|(id, n)| (*id, n)).unwrap_or_else(|| panic!("no {label} button"))
+}
+
+/// The middle of node `n` on the screen.
+fn middle(n: &Node) -> egui::Pos2 {
+    let b = n.bounds().expect("a node with bounds");
+    egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32)
+}
+
+/// The primary mouse button pressed (`down`) or let go at `at`.
+fn mouse(at: egui::Pos2, down: bool) -> Vec<egui::Event> {
+    let press = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: down, modifiers: Default::default() };
+    vec![egui::Event::PointerMoved(at), press]
+}
+
+/// `key` pressed (`down`) or let go.
+fn key(key: egui::Key, down: bool) -> egui::Event {
+    egui::Event::Key { key, physical_key: None, pressed: down, repeat: false, modifiers: Default::default() }
+}
+
+/// A screen reader's request to give node `id` the keyboard.
+fn focus(id: NodeId) -> egui::Event {
+    let request = accesskit::ActionRequest { action: accesskit::Action::Focus, target_node: id, target_tree: accesskit::TreeId::ROOT, data: None };
+    egui::Event::AccessKitActionRequest(request)
+}
+
+/// The app's frames one after another, from a clock of their own.
+struct Frames {
+    ctx: egui::Context,
+    time: f64,
+}
+
+impl Frames {
+    /// The first frames of the app: the interface's fonts are the context's after them.
+    fn new(app: &mut VectorcraftApp) -> Self {
+        let mut f = Frames { ctx: frame_context(), time: 0.0 };
+        f.next(app, vec![]);
+        f.next(app, vec![]);
+        f
+    }
+
+    /// The next frame, one frame's length later, with `events` → its accessibility tree.
+    fn next(&mut self, app: &mut VectorcraftApp, events: Vec<egui::Event>) -> Vec<(NodeId, Node)> {
+        self.time += FRAME;
+        app_frame(app, &self.ctx, self.time, events)
+    }
+
+    /// A frame `seconds` after the last one, with nothing pressed.
+    fn after(&mut self, app: &mut VectorcraftApp, seconds: f64) -> Vec<(NodeId, Node)> {
+        self.time += seconds;
+        app_frame(app, &self.ctx, self.time, vec![])
+    }
+
+    /// The double-click time: how long the question waits before its buttons answer.
+    fn double_click(&self) -> f64 {
+        self.ctx.options(|o| o.input_options.max_double_click_delay)
+    }
+}
+
+/// A click on `at` over two frames (pressed, let go).
+fn click(f: &mut Frames, app: &mut VectorcraftApp, at: egui::Pos2) {
+    f.next(app, mouse(at, true));
+    f.next(app, mouse(at, false));
+}
+
+/// The question's buttons answer only once it is armed, as the Live bar's question is: within the
+/// double-click time of the question showing (egui sizes a new window in its first frame), a click on
+/// OK, Enter, and Space on OK with the keyboard answer nothing; once that time has passed with
+/// nothing held, a click on OK writes the file. Escape closes the question at once.
+#[test]
+fn a_click_or_key_as_the_question_shows_answers_nothing() {
+    let d = dir("armed");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    let ask = |app: &mut VectorcraftApp| {
+        crate::dialogs::open_save_pdf(app, &json!({"path": path})).unwrap();
+        assert_eq!(dialogs::confirm(app).unwrap()["pending"], LOSS_QUESTION);
+    };
+    ask(&mut app);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let (ok_id, ok_node) = button(&nodes, "OK");
+    let ok_at = middle(ok_node);
+    click(&mut f, &mut app, ok_at);
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "a click as it shows answers nothing");
+    f.next(&mut app, vec![key(egui::Key::Enter, true)]);
+    f.next(&mut app, vec![key(egui::Key::Enter, false)]);
+    f.next(&mut app, vec![focus(ok_id)]);
+    f.next(&mut app, vec![key(egui::Key::Space, true)]);
+    f.next(&mut app, vec![key(egui::Key::Space, false)]);
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "nor Enter, nor Space on OK");
+    assert!(f.time < f.double_click(), "all within the double-click time: {}", f.time);
+    let wait = f.double_click();
+    f.after(&mut app, wait);
+    click(&mut f, &mut app, ok_at);
+    crate::background::wait_all(&mut app);
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "a click once armed answers");
+    assert!(read(&path).starts_with(PDF_MAGIC), "and writes");
+    // Escape at once.
+    std::fs::write(&path, AS_OPENED).unwrap();
+    ask(&mut app);
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "Escape closes it at once");
+    assert_eq!(read(&path), AS_OPENED, "writing nothing");
     std::fs::remove_dir_all(d).ok();
 }
 

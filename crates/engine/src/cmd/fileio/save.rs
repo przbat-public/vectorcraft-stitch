@@ -99,6 +99,9 @@ pub struct SavePlan {
     /// `preview`, `precision`) given beside the path, and each key of `options`, that the format
     /// doesn't read, naming the file the save writes.
     pub notes: Vec<String>,
+    /// VectorCraft Stitch: the save was told `acknowledgeLoss: true`, so it may write over the file
+    /// the document was opened from although that loses something ([`SaveJob::write`]).
+    pub acknowledged: bool,
 }
 
 impl SavePlan {
@@ -308,7 +311,9 @@ pub fn save_plan(s: &Session, mode: SaveMode, p: &Value) -> Result<SavePlan> {
         .chain(nested.filter(|k| !reads_option(format, k)).map(|k| format!("options.{k}")))
         .map(|k| format!("`{k}` was not used: {} files don't read it", written.label))
         .collect();
-    Ok(SavePlan { mode, path, format, options, name, folder, modified, notes })
+    // VectorCraft Stitch: whether every file it writes may go over the opened one.
+    let acknowledged = bool_or(p, "acknowledgeLoss", false);
+    Ok(SavePlan { mode, path, format, options, name, folder, modified, notes, acknowledged })
 }
 
 /// The native save options, which a save also takes beside the path.
@@ -526,6 +531,9 @@ pub struct SaveJob {
     stamped: Option<i64>,
     /// The artboards also saved to files of their own (`separateArtboards`).
     boards: Vec<usize>,
+    /// VectorCraft Stitch: the file the document was opened from and what opening it left out,
+    /// unless the save acknowledged that: none of the files the save writes may go over it.
+    opened: Option<super::OpenedLosses>,
 }
 
 /// Writes the file at a path with what the filler it is given writes into it
@@ -809,7 +817,9 @@ fn job_for_stamped(s: &Session, st: &DocState, plan: SavePlan, stamped: Option<i
             o.insert("range".into(), json!("all"));
         }
     }
-    Ok(SaveJob { plan, doc, params, snapshot, source: st.doc.clone(), stamped, boards })
+    // VectorCraft Stitch: kept for the write, which names every file.
+    let opened = super::OpenedLosses::of(st, &json!({ "acknowledgeLoss": plan.acknowledged }));
+    Ok(SaveJob { plan, doc, params, snapshot, source: st.doc.clone(), stamped, boards, opened })
 }
 
 impl SaveJob {
@@ -897,6 +907,13 @@ impl SaveJob {
             return Ok(out);
         };
         let files = enc.named(doc, path);
+        // VectorCraft Stitch: every file, before the first is written (one per artboard beside it,
+        // the images it links to), not over the file the document was opened from.
+        if let Some(opened) = &self.opened {
+            for (p, _) in &files {
+                opened.check(p, plan.mode.command())?;
+            }
+        }
         for (p, bytes) in &files {
             write(p, bytes)?;
         }

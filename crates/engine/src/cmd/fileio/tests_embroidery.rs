@@ -1631,3 +1631,51 @@ fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
     s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
     std::fs::remove_dir_all(d).ok();
 }
+
+/// A session with two artboards, Front and Back, a rectangle on each, marked as opened from the file
+/// at `opened` (holding "as opened"), as if opening it had left text out.
+fn front_and_back(opened: &str) -> Session {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        s.execute("artboard.rename", &json!({"index": index, "name": name})).unwrap();
+    }
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    std::fs::write(opened, b"as opened").unwrap();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(opened.to_string());
+    st.import_losses = vec!["hidden type".into()];
+    s
+}
+
+/// Every file an export or a save writes is checked before the first is written, not only the name
+/// it was given: an EPS with Use Artboards writes a file per artboard beside it (`poster_Front.eps`),
+/// and a save of separate artboards one per artboard (`poster-Back.vectorcraft`). When one of them is
+/// the file the document was opened from and opening it left something out, the export or save is
+/// refused, naming it, and writes none of them; `acknowledgeLoss` writes them all.
+#[test]
+fn every_file_an_export_or_a_save_writes_is_checked_first() {
+    let d = std::env::temp_dir().join(format!("vc-every-file-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let cases = [
+        ("document.export", at("poster_Front.eps"), json!({"path": at("poster.eps"), "format": "eps", "useArtboards": true})),
+        ("file.saveAs", at("poster-Back.vectorcraft"), json!({"path": at("poster.vectorcraft"), "separateArtboards": true})),
+    ];
+    for (cmd, opened, params) in cases {
+        let mut s = front_and_back(&opened);
+        let main = params["path"].as_str().unwrap().to_string();
+        let e = match s.execute(cmd, &params) {
+            Ok(r) => panic!("{cmd}: written: {r}"),
+            Err(e) => e.to_string(),
+        };
+        assert!(e.contains(&opened) && e.contains("acknowledgeLoss: true"), "{cmd}: {e}");
+        assert!(std::fs::metadata(&main).is_err(), "{cmd}: nothing written, not even {main}");
+        assert_eq!(std::fs::read(&opened).unwrap(), b"as opened", "{cmd}");
+        let mut yes = params.clone();
+        yes["acknowledgeLoss"] = json!(true);
+        s.execute(cmd, &yes).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        assert!(std::fs::metadata(&main).is_ok() && std::fs::read(&opened).unwrap() != b"as opened", "{cmd}: all written");
+    }
+    std::fs::remove_dir_all(d).ok();
+}

@@ -1,11 +1,16 @@
 use super::save::{
-    ask_before_losing, export_path, is_web, remember_active_artboard, report_saved, report_write_error, saved_status, target_path,
-    target_path_keeping, view_file, write_encoded, write_named, write_reporting,
+    ask_before_losing, ask_before_losing_about, export_path, is_web, remember_active_artboard, report_saved, report_write_error, saved_status,
+    target_path, target_path_keeping, view_file, write_encoded, write_named, write_reporting,
 };
 use super::{EngineError, Progress, Value, VectorcraftApp, Writer, background, cancel, fileio, json, progress};
 
 /// The status once an export was cancelled.
 pub const EXPORT_CANCELLED: &str = "Export cancelled";
+
+/// VectorCraft Stitch: what an export's work answers, writing nothing, when one of its files is the
+/// one the document was opened from and writing it loses something: that file, which the question
+/// then asks about ([`export`]).
+const ASKS_ABOUT: &str = "asksAbout";
 
 /// File → Cancel Export (the progress dialog's Cancel): every export running in the background
 /// stops and writes nothing more → `{cancelled: n}`.
@@ -52,6 +57,11 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     if let Some(r) = ask_before_losing(app, &path, "file.exportAs", &again) {
         return Ok(r);
     }
+    // VectorCraft Stitch: the file the document was opened from, when writing it loses something:
+    // every file the export writes (one per artboard beside the name picked, the images it links to)
+    // is checked once they are named, before the first is written, and the question then asks about
+    // that file ([`ASKS_ABOUT`]).
+    let opened = app.session.active().and_then(|st| fileio::OpenedLosses::of(st, &again));
     // An SVG given a .svgz name is written compressed.
     let f = match fileio::format_for_name(&path) {
         Some(z) if f.id == "svg" && z.id == "svgz" => z,
@@ -73,6 +83,11 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             cancel::check().map_err(|e| e.to_string())?;
             let enc = fileio::encode_all(&doc, f.id, &params).map_err(|e| e.to_string())?;
             cancel::check().map_err(|e| e.to_string())?;
+            if let Some(opened) = &opened
+                && let Some((name, _)) = enc.named(&doc, &path).into_iter().find(|(n, _)| opened.lost_by(n))
+            {
+                return Ok(json!({ ASKS_ABOUT: name }));
+            }
             let files = write_encoded(write, &doc, &path, &enc)?;
             let mut out = json!({ "path": files.first().unwrap_or(&path), "warnings": enc.warnings });
             if files.len() > 1 {
@@ -83,6 +98,8 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     };
     let enabled = app.session.prefs.background_export;
     let failed = target.clone();
+    // VectorCraft Stitch: the route the question's Replace Anyway runs again.
+    let asked_again = again.clone();
     let mut r = background::run_with_progress(app, enabled, label, None, Some(progress), work, move |app, r| {
         // A file written before the Cancel arrived is reported as written.
         if r.is_err() && asked.cancelled() {
@@ -90,6 +107,15 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             return Ok(json!({ "cancelled": true }));
         }
         let r = r.inspect_err(|e| report_write_error(app, true, &failed, e))?;
+        // VectorCraft Stitch: nothing was written; the question asks about the opened file, unless
+        // another document is active by now (its Replace Anyway would export that one): said so.
+        if let Some(name) = r.get(ASKS_ABOUT).and_then(Value::as_str) {
+            return Ok(ask_before_losing_about(app, name, &failed, "file.exportAs", &asked_again).unwrap_or_else(|| {
+                let file = fileio::file_name(name);
+                app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &file)]));
+                Value::Null
+            }));
+        }
         let what = match r["files"].as_array() {
             Some(files) => format!("{} files", files.len()),
             None => r["path"].as_str().unwrap_or_default().to_string(),

@@ -71,6 +71,8 @@ pub(crate) use export::{export_crop, isolated};
 pub use export::{export_doc, export_source};
 // VectorCraft Stitch: public, for the interface's routes that write a command's bytes themselves.
 pub use load::check_not_lossy_overwrite;
+// VectorCraft Stitch: the opened file's losses, for writes that name their files apart from the session.
+pub use load::OpenedLosses;
 use load::err;
 pub(crate) use load::import_svg;
 pub(crate) use load::is_placeholder;

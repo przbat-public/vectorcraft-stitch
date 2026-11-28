@@ -956,6 +956,48 @@ fn a_pdf_opened_in_part_asks_before_it_is_written_over() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Export As with Use Artboards checks every file it writes, not only the name picked: an EPS of two
+/// artboards writes `poster_Front.eps` beside `poster.eps`, and when that is the file the document
+/// was opened from (opening it left something out), the question asks about it once the export is
+/// encoded, naming it, and nothing is written until Replace Anyway, which writes them all.
+#[test]
+fn export_as_with_artboards_asks_about_each_file_it_writes() {
+    let d = dir("export-artboards");
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+    }
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let front = path_in(&d, "poster_Front.eps");
+    std::fs::write(&front, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(front.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    let main = path_in(&d, "poster.eps");
+    crate::io::export(&mut app, Some("eps"), Some(main.clone()), &json!({"useArtboards": true})).unwrap();
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "asked");
+    let q = app.ui.dialog.as_ref().unwrap();
+    assert_eq!((q.str("path"), q.str("message")), (front.clone(), heading("poster_Front.eps")), "about the artboard's file");
+    assert!(std::fs::metadata(&main).is_err() && read(&front) == AS_OPENED, "nothing written");
+    ok(&mut app);
+    crate::background::wait_all(&mut app);
+    assert!(std::fs::metadata(&main).is_ok() && read(&front) != AS_OPENED, "Replace Anyway writes them all");
+    // Another document active by the time the export, in the background, is encoded: nothing
+    // written, and said so.
+    std::fs::write(&front, AS_OPENED).unwrap();
+    std::fs::remove_file(&main).unwrap();
+    app.services.write_shared = Some(std::sync::Arc::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string())));
+    crate::io::export(&mut app, Some("eps"), Some(main.clone()), &json!({"useArtboards": true})).unwrap();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    crate::background::wait_all(&mut app);
+    assert!(app.ui.dialog.is_none() && std::fs::metadata(&main).is_err() && read(&front) == AS_OPENED, "nothing asked or written");
+    let said = crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", "poster_Front.eps")]);
+    assert_eq!(app.ui.status, said);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Whoever chose the path decides who is asked. Over the control channel, a route with no path
 /// whose save panel the person answered with the opened file asks the person, whether the panel
 /// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run

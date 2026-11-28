@@ -975,24 +975,61 @@ fn is_loss(note: &str) -> bool {
 // VectorCraft Stitch: public, so that the interface's routes that write a command's bytes
 // themselves refuse an agent's request in these words too (`ui-egui`'s `ask_or_refuse_losing`).
 pub fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &Value, cmd: &str) -> Result<()> {
-    let Some(losses) = overwrite_losses(st, target, p) else { return Ok(()) };
+    match overwrite_losses(st, target, p) {
+        Some(losses) => Err(lossy_overwrite(target, losses, cmd)),
+        None => Ok(()),
+    }
+}
+
+/// VectorCraft Stitch: the file a document was opened from and what opening it left out, while there
+/// is something: what writing over that file loses for good, kept for a write that names its files
+/// apart from the session (a save on a thread of its own, an export encoded in the background), so
+/// that every file it writes is checked before the first is written.
+#[derive(Clone, Debug)]
+pub struct OpenedLosses {
+    source: String,
+    losses: Vec<String>,
+}
+
+impl OpenedLosses {
+    /// For document `st`, unless `p` says `acknowledgeLoss: true`.
+    pub fn of(st: &crate::DocState, p: &Value) -> Option<Self> {
+        let source = st.imported_from.clone().filter(|_| !st.import_losses.is_empty() && !bool_or(p, "acknowledgeLoss", false))?;
+        Some(Self { source, losses: st.import_losses.clone() })
+    }
+
+    /// Does writing `target` lose them: does it name that file?
+    pub fn lost_by(&self, target: &str) -> bool {
+        same_file(&self.source, target)
+    }
+
+    /// Writing `target` for command `cmd`: refused when it names that file, in the words of
+    /// [`check_not_lossy_overwrite`].
+    pub fn check(&self, target: &str, cmd: &str) -> Result<()> {
+        if self.lost_by(target) { Err(lossy_overwrite(target, &self.losses, cmd)) } else { Ok(()) }
+    }
+}
+
+/// The refusal of writing `target`, the file a document was read from, which loses `losses`.
+// VectorCraft Stitch: apart from the check, for [`OpenedLosses`] too.
+fn lossy_overwrite(target: &str, losses: &[String], cmd: &str) -> crate::EngineError {
     let what = losses_summary(losses);
     // VectorCraft Stitch: a file of a format VectorCraft reads but doesn't write (SEW, HUS) can't
     // be written again as it is, whatever reading it left out (often nothing), and is said so.
     if losses.iter().any(|n| n == super::embroidery::NOT_WRITTEN_NOTE) {
-        return Err(bad(
+        return bad(
             cmd,
             format!(
                 "{target} is the file this document was read from, and VectorCraft can't write it again as it is ({what}): writing over it would lose it for good. Write another file instead, or pass acknowledgeLoss: true to replace it anyway"
             ),
-        ));
+        );
     }
-    Err(bad(
+    bad(
         cmd,
         format!(
             "{target} is the file this document was read from, and reading it left things out ({what}): writing over it would lose them for good. Write another file instead, or pass acknowledgeLoss: true to replace it anyway"
         ),
-    ))
+    )
 }
 
 /// What writing the file `target` for document `st` would lose for good: the notes of what reading

@@ -326,14 +326,21 @@ fn acknowledged(p: &Value) -> Value {
 /// that file again as it is (a SEW or HUS): asks first, and OK runs `command` with `params` and
 /// `acknowledgeLoss` → `{pending}` while it asks, `None` when nothing is lost.
 pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &str, params: &Value) -> Option<Value> {
-    let losses = fileio::overwrite_losses(app.session.active()?, path, params)?;
+    ask_before_losing_about(app, path, path, command, params)
+}
+
+/// VectorCraft Stitch: [`ask_before_losing`] about `named`, one of the files a write to `path` makes
+/// (an export's file per artboard beside it): the question names it, and its Replace Anyway runs
+/// `command` with `params`, `path` and `acknowledgeLoss`.
+pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, path: &str, command: &str, params: &Value) -> Option<Value> {
+    let losses = fileio::overwrite_losses(app.session.active()?, named, params)?;
     // VectorCraft Stitch: each note in the interface language, and a file of a format VectorCraft
     // reads but doesn't write (SEW, HUS) said to be one, since opening it may have left nothing out.
     let shown: Vec<String> = losses.iter().map(|n| crate::i18n::message(crate::i18n::current(), n)).collect();
     // VectorCraft Stitch: every note, not three and how many more; the question lists them, and
     // the detail (screen readers' description of it) quotes them all.
     let what = shown.iter().map(|n| format!("“{n}”")).collect::<Vec<_>>().join("; ");
-    let name = fileio::file_name(path);
+    let name = fileio::file_name(named);
     // VectorCraft Stitch: the heading leads with what is lost.
     let message = crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", &name)]);
     let not_written = losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE);
@@ -365,7 +372,7 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
     let kind = crate::embroidery::replace_opened::KIND;
     let words = crate::embroidery::replace_opened::Words { message, detail, intro: intro.to_string(), losses: shown };
-    crate::embroidery::replace_opened::ask(app, words, path, command, params);
+    crate::embroidery::replace_opened::ask(app, words, named, command, params);
     Some(json!({ "pending": kind }))
 }
 

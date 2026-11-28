@@ -96,6 +96,7 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             cancel::check().map_err(|e| e.to_string())?;
             let enc = fileio::encode_all(&doc, f.id, &params).map_err(|e| e.to_string())?;
             cancel::check().map_err(|e| e.to_string())?;
+            // VectorCraft Stitch: the files named, one of them the opened file asks first (`ASKS_ABOUT`).
             if let Some(opened) = &opened {
                 let named = enc.named(&doc, &path);
                 if let Some(name) = named.iter().find(|(n, _)| opened.lost_by(n)).map(|(n, _)| n.clone()) {

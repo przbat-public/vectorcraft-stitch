@@ -8473,16 +8473,22 @@ passed, as VectorCraft can't write that file again as it is (`document.export`, 
 `document.exportForWeb` and `file.print` given a path, with or without the app, every file they write checked before
 the first: one per artboard, a save's separate artboards, the images they link to); in the app an agent's
 `file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice` given the path, the
-OK of the Save PDF, Save for Office, Text Export, Print and Save for Web dialogs, and the `export` tool with the app
-attached are refused the same way, while Export As's own routes, `file.exportAs` and `app.export`, ask the person, as
-Save As does, and so does any of those routes whose save panel the person answered, though the agent sent it (where
+OK of the Save PDF, Save for Office, Text Export and Save for Web dialogs given the path, and the `export` tool with
+the app attached are refused the same way, while Export As's own routes, `file.exportAs` and `app.export`, ask the
+person, as Save As does (Export As runs in the background: when an artboard's file is the opened one, they answer
+`{background: true}` at once and the question shows once the export is encoded; `app.export {wait: true}` answers
+with it pending), and so do the Print dialog's OK, whose save panel picks the path, and any of those routes whose
+save panel the person answered, though the agent sent it (where
 the app shows that panel off the window's thread, the agent's request is answered at once with `{ok: false, error:
 "cancelled"}`, and the person's pick is asked about when it comes). The
-question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent's
-`ui.dialog.confirm` on it, or a click its input made, is refused and leaves it open. A recorded action never keeps
+question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent can only cancel
+it (`ui.dialog.cancel`); its `ui.dialog.confirm`, or a click its input made on Replace Anyway or Save As…, is refused
+and leaves it open, and `ui.dialog.set` sets none of its fields (`ui.dialog.get` reads its words). It closes with its
+document. A recorded action never keeps
 `acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file
 `ui.actionSet.load` reads or a set kept with the preferences, plays without it, so it is refused there. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
-every note of what (a refusal quotes three). A PDF, `.ai` or `.ait` opened in part (a range that leaves a page out,
+every note of what (a refusal quotes three), for the one path given: an export's other files (one per artboard, a
+page beside an image) are compared with its `openedFrom`. A PDF, `.ai` or `.ait` opened in part (a range that leaves a page out,
 another box, the password of an encrypted file, without its layers or its VectorCraft document) and a `.ai` or `.ait`
 another app wrote count as losses too.
 `document.exportForScreens` and `assets.export` don't check yet (a later PR), nor do the exports of other kinds of

@@ -807,6 +807,44 @@ fn the_keyboard_stays_in_the_question() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The nodes under node `top` in `nodes`, however deep.
+fn under(nodes: &[(NodeId, Node)], top: NodeId) -> Vec<NodeId> {
+    let node = |id: &NodeId| nodes.iter().find(|(n, _)| n == id).map(|(_, n)| n);
+    let (mut found, mut todo) = (vec![], vec![top]);
+    while let Some(id) = todo.pop() {
+        for child in node(&id).map(|n| n.children()).unwrap_or_default() {
+            found.push(*child);
+            todo.push(*child);
+        }
+    }
+    found
+}
+
+/// Screen readers hear the question as an alert dialog: its window's node has that role, is modal,
+/// is labelled by its heading and described by what writing over the file loses; the button that
+/// has the keyboard is inside it, and its buttons are named by what they do.
+#[test]
+fn screen_readers_hear_the_loss() {
+    let d = dir("alert");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let found = nodes.iter().find(|(_, n)| n.role() == Role::AlertDialog);
+    let (dialog, node) = found.unwrap_or_else(|| panic!("an alert dialog"));
+    assert!(node.is_modal(), "modal");
+    assert_eq!(node.label(), Some(heading("opened.pdf").as_str()), "labelled by its heading");
+    assert!(node.description().is_some_and(|t| t.contains(HIDDEN_TYPE)), "described by the loss: {:?}", node.description());
+    let inside = under(&nodes, *dialog);
+    for label in [REPLACE_ANYWAY, SAVE_AS, "Cancel"] {
+        assert!(inside.contains(&button(&nodes, label).0), "{label} inside it");
+    }
+    assert!(focused(&f).is_some_and(|id| inside.contains(&id)), "the keyboard inside it");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
 /// question open when it closes), and OK writes the image; another file is written at once.
 #[test]

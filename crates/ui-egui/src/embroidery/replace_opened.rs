@@ -16,7 +16,8 @@
 //!
 //! The keyboard stays in it: Cancel has it when it shows, Tab and Shift+Tab go round its buttons
 //! only (it is egui's modal layer), and when it closes the keyboard goes back to the control that
-//! had it ([`end_frame`]).
+//! had it ([`end_frame`]). Screen readers hear it as an alert dialog, described by the loss
+//! ([`announce`]).
 //!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
@@ -159,6 +160,19 @@ fn keep_keyboard(ui: &egui::Ui, d: &mut Dialog) -> bool {
     true
 }
 
+/// The question's window for screen readers and automation that finds controls by role: an alert
+/// dialog, modal, labelled by its heading (the window's title) and described by `detail`, what
+/// writing over the file loses. The window's node is its area's move widget (egui's `Area` names it
+/// `layer.with("move")`).
+fn announce(ui: &egui::Ui, detail: &str) {
+    let window = ui.layer_id().id.with("move");
+    ui.ctx().accesskit_node_builder(window, |node| {
+        node.set_role(egui::accesskit::Role::AlertDialog);
+        node.set_modal();
+        node.set_description(detail);
+    });
+}
+
 /// A ring around `r` while it has the keyboard.
 fn ringed(ui: &egui::Ui, r: &egui::Response) {
     if r.has_focus() {
@@ -193,6 +207,7 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
     let armed = armed(ui, d);
     let focus_cancel = keep_keyboard(ui, d);
     let detail = d.str("detail");
+    announce(ui, &detail);
     if !detail.is_empty() {
         ui.label(egui::RichText::new(detail).color(Tokens::get(ui.ctx()).text));
     }

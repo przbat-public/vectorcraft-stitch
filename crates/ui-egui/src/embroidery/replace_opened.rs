@@ -57,6 +57,15 @@ pub(crate) struct Words {
     pub losses: Vec<String>,
 }
 
+/// The route the question runs again: Replace Anyway with `params` (`acknowledgeLoss`, and `path`
+/// unless it is Save), Save As… with them under a name picked for a file of extension `ext`, the one
+/// the route writes.
+pub(crate) struct Route {
+    pub(crate) command: String,
+    pub(crate) params: Value,
+    pub(crate) ext: String,
+}
+
 /// The files an export encoded, by path, as they are to be written.
 pub(crate) type Encoded = Vec<(String, Vec<u8>)>;
 
@@ -66,10 +75,8 @@ pub(crate) struct Pending {
     pub(crate) doc: u64,
     /// The file it asks about.
     pub(crate) path: String,
-    /// The route Replace Anyway runs again, with its params (`acknowledgeLoss`, and `path` unless it
-    /// is Save).
-    pub(crate) command: String,
-    pub(crate) params: Value,
+    /// The route Replace Anyway runs again.
+    pub(crate) route: Route,
     pub(crate) words: Words,
     /// When it first showed (egui's clock), and whether its buttons answer ([`armed`]).
     shown: Option<f64>,
@@ -89,6 +96,15 @@ pub(crate) fn pending(app: &VectorcraftApp) -> Option<&Pending> {
     app.embroidery.replace.as_ref()
 }
 
+/// Save As… as the person presses it (for the tests).
+#[cfg(test)]
+pub(crate) fn choose_save_as(app: &mut VectorcraftApp) -> DialogResult {
+    if let Some(q) = app.embroidery.replace.as_mut() {
+        q.save_as = true;
+    }
+    crate::dialogs::confirm(app)
+}
+
 /// The refusal of an agent's answer: it may only cancel the question.
 pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can answer this question; an agent can only cancel it";
 
@@ -96,16 +112,15 @@ pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can an
 /// with `params` on it. Over the dialog open now, as it is, which Cancel shows again: the dialog
 /// whose OK runs the route asks while it is still open. The dialog holds the words for an agent to
 /// read; the app keeps what it runs ([`Pending`]).
-pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, command: &str, params: Value) {
+pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, route: Route) {
     let Some(doc) = app.session.active().map(|st| st.uid) else { return };
     let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
-    show(app, new_pending(doc, words, path, command, params, None), under);
+    show(app, new_pending(doc, words, path, route, None), under);
 }
 
 /// The question about `path` for document `doc`, as it is first asked.
-fn new_pending(doc: u64, words: Words, path: &str, command: &str, params: Value, encoded: Option<Encoded>) -> Pending {
-    let (command, path) = (command.to_string(), path.to_string());
-    Pending { doc, path, command, params, words, shown: None, armed: false, focused: false, save_as: false, encoded }
+fn new_pending(doc: u64, words: Words, path: &str, route: Route, encoded: Option<Encoded>) -> Pending {
+    Pending { doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded }
 }
 
 /// Show question `q`, over the dialog `under` (as it was, which Cancel shows again).
@@ -121,11 +136,11 @@ fn show(app: &mut VectorcraftApp, q: Pending, under: Option<Value>) {
 
 /// Ask, for document `doc`, whether to write `files`, which a background export encoded when it was
 /// started and which go over `path`, the file `doc` was opened from: Replace Anyway writes them as
-/// they are; Save As… runs `command` with `params` again under another name. Asked from the
+/// they are; Save As… runs `route` again under another name. Asked from the
 /// export's completion, it waits while any dialog is open, as messages from background work wait
 /// (it takes no dialog's place), and shows over none.
-pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, command: &str, params: Value, files: Encoded) {
-    let q = new_pending(doc, words, path, command, params, Some(files));
+pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, route: Route, files: Encoded) {
+    let q = new_pending(doc, words, path, route, Some(files));
     if app.ui.dialog.is_some() || app.embroidery.replace.is_some() {
         app.embroidery.replace_waiting.push(q);
     } else {
@@ -367,11 +382,11 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, _: &mut Dialog) -> DialogAc
     }
 }
 
-/// Replace Anyway: closes, then runs the route again on the question's document, so that a dialog
-/// it opens stays open; Save As… ([`save_elsewhere`]) when it was pressed. Only the person at the
-/// keyboard answers: while automation acts (a control or MCP request, a frame of an agent's input)
-/// both are refused and the question stays open, as plug-in approval refuses it.
-fn confirm(app: &mut VectorcraftApp, _: &Dialog) -> DialogResult {
+/// Replace Anyway: runs the route again on the question's document; Save As… ([`save_elsewhere`]) when
+/// it was pressed. Each shows the dialog the question was asked over again first ([`rerun`]). Only the
+/// person at the keyboard answers: while automation acts (a control or MCP request, a frame of an
+/// agent's input) both are refused and the question stays open, as plug-in approval refuses it.
+fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
     if app.automation_is_acting() {
         return Err(ONLY_THE_PERSON.into());
     }
@@ -385,13 +400,30 @@ fn confirm(app: &mut VectorcraftApp, _: &Dialog) -> DialogResult {
         return Ok(Value::Null);
     }
     if q.save_as {
-        return save_elsewhere(app, q);
+        return save_elsewhere(app, q, d);
     }
-    app.ui.dialog = None;
     if let Some(files) = &q.encoded {
+        app.ui.dialog = None;
         return write_encoded(app, files);
     }
-    app.run(&q.command, q.params)
+    let Route { command, params, .. } = q.route;
+    rerun(app, crate::dialogs::parent(d), |app| app.run(&command, params))
+}
+
+/// Run the route again with `under`, the dialog the question was asked over, shown again first, so
+/// that it isn't lost: a question asked again takes it as its own, a write that fails leaves it
+/// open, and one that succeeds closes it if it is still the open dialog, as its own OK does.
+fn rerun(app: &mut VectorcraftApp, under: Option<Dialog>, run: impl FnOnce(&mut VectorcraftApp) -> DialogResult) -> DialogResult {
+    let kind = under.as_ref().map(|d| d.kind.clone());
+    app.ui.dialog = under;
+    let r = run(app);
+    if r.is_ok()
+        && let Some(kind) = kind
+        && app.ui.dialog.as_ref().is_some_and(|d| d.kind == kind)
+    {
+        app.ui.dialog = None;
+    }
+    r
 }
 
 /// Write `files`, a background export's as it encoded them, as the export writes its own → the
@@ -414,25 +446,29 @@ fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
 }
 
 /// Save As…: the route again with the same options, written under a name picked in a save panel for
-/// a file of this one's type, not over it (over it, the route asks again). Save's route is Save As.
-/// A save panel shown off the UI thread runs this again when it answers (`dialogs::confirm` runs it
-/// as an entry); meanwhile the question stays open and its Replace Anyway is its own again.
-fn save_elsewhere(app: &mut VectorcraftApp, q: Pending) -> DialogResult {
-    let ext = vectorcraft_engine::cmd::fileio::extension(&q.path);
-    let path = match crate::io::target_path(app, None, &ext) {
+/// a file of the route's type, suggesting `{stem} copy`, never the file asked about (picked anyway,
+/// the route asks again). Save's route is Save As, and Text Export's its own (`save_command_output`),
+/// so that it asks again too. The panel comes first: cancelled, the question stays; shown off the UI
+/// thread, it runs this again when it answers (`dialogs::confirm` runs it as an entry). Shown again,
+/// the question waits its arming time again.
+fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending, d: &Dialog) -> DialogResult {
+    q.shown = None;
+    q.armed = false;
+    let path = match crate::io::pick_copy_name(app, &q.route.ext) {
         Ok(path) => path,
-        // Cancelled, or answered later (when it runs this again): the question stays.
         Err(e) => {
             app.embroidery.replace = Some(q);
             return Err(e);
         }
     };
-    let mut params = q.params;
+    let Route { command, mut params, ext } = q.route;
     if let Some(o) = params.as_object_mut() {
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));
     }
-    let command = if q.command == "file.save" { "file.saveAs" } else { q.command.as_str() };
-    app.ui.dialog = None;
-    app.run(command, params)
+    rerun(app, crate::dialogs::parent(d), move |app| match command.as_str() {
+        "file.save" => app.run("file.saveAs", params),
+        "document.export" => crate::io::save_command_output(app, "document.export", &ext, params),
+        _ => app.run(&command, params),
+    })
 }

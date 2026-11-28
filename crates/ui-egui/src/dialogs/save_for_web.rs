@@ -171,7 +171,7 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
     // images under `images/` too.
     let named = webexport::named_file(app.session.active().ok_or("no document")?, &s, &path)?;
     if let Some(target) = named
-        && let Some(r) = io::ask_or_refuse_losing(app, &target, "file.saveForWeb", &p, from_panel)?
+        && let Some(r) = io::ask_or_refuse_losing(app, &target, ext, "file.saveForWeb", &p, from_panel)?
     {
         return Ok(r);
     }

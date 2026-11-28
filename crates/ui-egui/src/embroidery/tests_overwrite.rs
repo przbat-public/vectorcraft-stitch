@@ -178,7 +178,7 @@ fn question(app: &VectorcraftApp) -> String {
 /// The command the question's Replace Anyway runs (the route again, with `acknowledgeLoss`), which
 /// the app keeps.
 fn runs_on_ok(app: &VectorcraftApp) -> String {
-    super::replace_opened::pending(app).map(|q| q.command.clone()).unwrap_or_default()
+    super::replace_opened::pending(app).map(|q| q.route.command.clone()).unwrap_or_default()
 }
 
 /// OK on the question: it writes, and asks nothing more.
@@ -1092,6 +1092,121 @@ fn a_background_exports_question_waits_for_the_open_dialog() {
     assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question once it has closed");
     assert!(app.ui.dialog.as_ref().is_some_and(|q| q.fields.get(crate::dialogs::PARENT).is_none_or(Value::is_null)), "over no dialog");
     assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A save panel that answers `answer` (none: cancelled) and keeps the name it suggested.
+fn panel_answering(app: &mut VectorcraftApp, answer: Option<String>) -> std::rc::Rc<std::cell::RefCell<Vec<String>>> {
+    let suggested = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+    let kept = suggested.clone();
+    app.services.pick_save = Some(Box::new(move |pick: &crate::FilePick| {
+        kept.borrow_mut().push(pick.name.clone());
+        answer.clone()
+    }));
+    suggested
+}
+
+/// Save As… shows the dialog the question was asked over again before it runs the route: picking
+/// the opened file asks again, over the Save PDF dialog with its options, which Cancel brings back;
+/// a write that fails leaves that dialog open. Its panel suggests `{stem} copy.pdf`, never the file
+/// asked about, of the route's type (a PDF over an opened HUS).
+#[test]
+fn save_as_from_the_question_keeps_its_dialog() {
+    let d = dir("save-as-parent");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    app.ui.dialog.as_mut().unwrap().fields.insert("compatibility".into(), json!(OLDER_PDF));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, Some(path.clone()));
+    super::replace_opened::choose_save_as(&mut app).unwrap();
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "picking the opened file asks again");
+    assert!(suggested.borrow().iter().all(|n| n.ends_with(" copy.pdf") && !path.ends_with(n.as_str())), "{:?}", suggested.borrow());
+    dialogs::cancel(&mut app);
+    let back = app.ui.dialog.as_ref().filter(|d| d.kind == SAVE_PDF_DIALOG).map(options);
+    assert_eq!(back, Some(before.clone()), "Cancel brings back Save PDF with its options");
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    panel_answering(&mut app, Some(path_in(&d, "no-such-folder/other.pdf")));
+    assert!(super::replace_opened::choose_save_as(&mut app).is_err(), "the write fails");
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == SAVE_PDF_DIALOG).map(options);
+    assert_eq!(open, Some(before), "and leaves Save PDF open");
+    assert_eq!(read(&path), AS_OPENED);
+    // A PDF over an opened HUS: the panel offers a PDF.
+    let mut app = self::app();
+    let hus = opened(&mut app, &d, "design.hus", &hus_file());
+    assert_eq!(app.run("file.export.pdf", json!({"path": hus})).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, None);
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert!(suggested.borrow().first().is_some_and(|n| n.ends_with(" copy.pdf")), "{:?}", suggested.borrow());
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save As… cancelled in its panel keeps the question, waiting its arming time again; answered later
+/// (a panel shown off the window's thread) it keeps the question until the answer, then writes the
+/// route's output, with its options, under the name picked.
+#[test]
+fn save_as_from_the_question_waits_for_its_panel() {
+    let d = dir("save-as-panel");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    app.ui.dialog.as_mut().unwrap().fields.insert("compatibility".into(), json!(OLDER_PDF));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    panel_answering(&mut app, None);
+    assert!(super::replace_opened::choose_save_as(&mut app).is_err(), "cancelled");
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question stays");
+    let (shown, panels) = std::sync::mpsc::channel::<Sender<Vec<String>>>();
+    app.services.start_pick = Some(Box::new(move |_| {
+        let (answer, picked) = std::sync::mpsc::channel();
+        shown.send(answer).ok()?;
+        Some(picked)
+    }));
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question stays while the panel shows");
+    let other = path_in(&d, "other.pdf");
+    panels.try_recv().expect("the panel shown").send(vec![other.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    assert!(read(&other).starts_with(format!("%PDF-{OLDER_PDF}").as_bytes()), "written with the route's options");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save As… on Save's question saves as Save As does: the new file a VectorCraft document, the
+/// document's path the new one, the opened file as it was. On Text Export's question it runs Text
+/// Export's own route, so that picking the opened file asks again, not refused in agents' words.
+#[test]
+fn save_as_from_the_question_runs_the_routes_own_save() {
+    let d = dir("save-as-routes");
+    let mut app = app();
+    let opened_file = path_in(&d, "a.vectorcraft");
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
+    app.run("file.saveAs", json!({"path": opened_file})).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(opened_file.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    let saved = read(&opened_file);
+    app.run("shape.rectangle", json!({"x": 40, "y": 40, "width": 20, "height": 20})).unwrap();
+    assert_eq!(app.run("file.save", json!({})).unwrap()["pending"], LOSS_QUESTION);
+    let new = path_in(&d, "b.vectorcraft");
+    panel_answering(&mut app, Some(new.clone()));
+    super::replace_opened::choose_save_as(&mut app).unwrap();
+    crate::background::wait_all(&mut app);
+    assert!(vectorcraft_format::load(&read(&new)).is_ok(), "a VectorCraft document");
+    assert_eq!(app.session.active().unwrap().path.as_deref(), Some(new.as_str()));
+    assert_eq!(read(&opened_file), saved, "the opened file as it was");
+    // Text Export's question: picking the opened file asks again.
+    let mut app = self::app();
+    let txt = marked_as_opened(&mut app, &d, "opened.txt");
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let fields = json!({"format": "txt", "path": txt, "encoding": "utf8", "lineEndings": "lf", "selectionOnly": false});
+    app.ui.dialog = Some(Dialog::new(TEXT_EXPORT, fields));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    panel_answering(&mut app, Some(txt.clone()));
+    super::replace_opened::choose_save_as(&mut app).unwrap();
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "asked again");
+    assert_eq!(read(&txt), AS_OPENED);
     std::fs::remove_dir_all(d).ok();
 }
 

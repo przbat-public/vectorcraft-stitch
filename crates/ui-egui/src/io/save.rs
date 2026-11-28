@@ -162,6 +162,15 @@ pub(crate) fn target_path(app: &mut VectorcraftApp, path: Option<String>, ext: &
     target_path_keeping(app, path, ext, |_| false)
 }
 
+/// VectorCraft Stitch: a path picked in a save panel for a file of extension `ext`, suggesting the
+/// active document's name as Save a Copy does (`{stem} copy.{ext}`), in its folder: the question's
+/// Save As…, which never suggests the file it asked about.
+pub(crate) fn pick_copy_name(app: &mut VectorcraftApp, ext: &str) -> Result<String, String> {
+    let (name, folder) = suggested(app, ext);
+    let pick = FilePick { name: format!("{} copy.{ext}", fileio::file_stem(&name)), folder, filters: file_types(ext) };
+    pick_path(app, &pick, |_| false)
+}
+
 /// [`target_path`] for an export in format `f` (Export As's OK and [`export`]): a name typed with
 /// `.svgz` for an SVG stays as typed, and [`export`] writes it compressed.
 pub(crate) fn export_path(app: &mut VectorcraftApp, path: Option<String>, f: &Format) -> Result<String, String> {
@@ -268,7 +277,7 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
     let first = plan(app, mode, &acknowledged(p))?;
     let ask = ask_options && !has_options(p);
     if let Some(path) = first.path.clone() {
-        if let Some(r) = ask_before_losing(app, &path, save_command(mode), p) {
+        if let Some(r) = ask_before_losing(app, &path, first.format.extensions[0], save_command(mode), p) {
             return Ok(r);
         }
         if ask && matches!(mode, SaveMode::SaveAs | SaveMode::Copy) && matches!(first.format.id, "svg" | "svgz") {
@@ -292,7 +301,7 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
         o.insert("path".into(), json!(picked));
     }
     let chosen = plan(app, mode, &acknowledged(&q))?;
-    if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing(app, path, save_command(mode), &q)) {
+    if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing(app, path, chosen.format.extensions[0], save_command(mode), &q)) {
         return Ok(r);
     }
     if ask && asks_options(mode, chosen.format) {
@@ -325,14 +334,16 @@ fn acknowledged(p: &Value) -> Value {
 /// out (hidden text, art or layers VectorCraft can't read yet), or when VectorCraft can't write
 /// that file again as it is (a SEW or HUS): asks first, and OK runs `command` with `params` and
 /// `acknowledgeLoss` → `{pending}` while it asks, `None` when nothing is lost.
-pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &str, params: &Value) -> Option<Value> {
-    ask_before_losing_about(app, path, path, command, params)
+// VectorCraft Stitch: `ext`, the extension of the file the route writes, for the question's Save As….
+pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, ext: &str, command: &str, params: &Value) -> Option<Value> {
+    ask_before_losing_about(app, path, path, ext, command, params)
 }
 
 /// VectorCraft Stitch: [`ask_before_losing`] about `named`, one of the files a write to `path` makes
 /// (an export's file per artboard beside it): the question names it, and its Replace Anyway runs
-/// `command` with `params`, `path` and `acknowledgeLoss`.
-pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, path: &str, command: &str, params: &Value) -> Option<Value> {
+/// `command` with `params`, `path` and `acknowledgeLoss`; its Save As… writes a file of extension
+/// `ext`, the route's.
+pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, path: &str, ext: &str, command: &str, params: &Value) -> Option<Value> {
     let losses = fileio::overwrite_losses(app.session.active()?, named, params)?.to_vec();
     let words = loss_words(&losses, named);
     let mut params = acknowledged(params);
@@ -341,7 +352,8 @@ pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, pat
     }
     // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
     let kind = crate::embroidery::replace_opened::KIND;
-    crate::embroidery::replace_opened::ask(app, words, named, command, params);
+    let route = crate::embroidery::replace_opened::Route { command: command.to_string(), params, ext: ext.to_string() };
+    crate::embroidery::replace_opened::ask(app, words, named, route);
     Some(json!({ "pending": kind }))
 }
 

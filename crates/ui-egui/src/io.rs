@@ -33,6 +33,8 @@ pub use open::{
 pub(crate) use open::{open_file, opened_with_notes};
 pub use save::{ask_format_options, ask_pdf_options, remember_active_artboard, remember_view, save, save_pdf};
 pub(crate) use save::{export_path, is_web, report_saved, target_path, write_named, write_reporting, write_to};
+// VectorCraft Stitch: the question's Save As… picks a name of its own.
+pub(crate) use save::pick_copy_name;
 #[cfg(test)]
 pub(crate) use save::{report_write_error, saved_status};
 

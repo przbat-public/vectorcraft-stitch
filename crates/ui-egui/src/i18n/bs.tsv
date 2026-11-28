@@ -7422,3 +7422,5 @@ embroidery	That would be more than {count} area changes, the most a design takes
 embroidery	Nothing was written: “{name}” is as it was.	Ništa nije zapisano: datoteka „{name}” je nepromijenjena.
 # VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
 embroidery	Replacing “{name}” loses this for good	Zamjenom datoteke „{name}” ovo se trajno gubi
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Ipak zamijeni

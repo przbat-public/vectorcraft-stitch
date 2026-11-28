@@ -47,6 +47,8 @@ const TEXT_EXPORT: &str = "txtOptions";
 const PRINT_DIALOG: &str = "print";
 /// The kind of the Save PDF dialog (`dialogs/save_pdf.rs`, a private module).
 const SAVE_PDF_DIALOG: &str = "savePdf";
+/// A PDF version the Save PDF dialog writes that isn't its default (1.7).
+const OLDER_PDF: &str = "1.4";
 /// What a file marked as opened holds before anything writes over it.
 const AS_OPENED: &[u8] = b"as opened";
 /// The note a document marked as opened carries, as if opening its file had left text out.
@@ -57,6 +59,9 @@ const NOT_WRITTEN_AGAIN: &str = "VectorCraft can't write it again as it is";
 const LOSS_QUESTION: &str = super::replace_opened::KIND;
 /// Words of the refusal of an agent's answer to that question.
 const ONLY_THE_PERSON: &str = "Only the person at the keyboard";
+/// Its buttons that write over the file and under another name.
+const REPLACE_ANYWAY: &str = "Replace Anyway";
+const SAVE_AS: &str = "Save As…";
 
 /// A HUS of a short zigzag in one thread.
 fn hus_file() -> Vec<u8> {
@@ -539,8 +544,8 @@ fn click(f: &mut Frames, app: &mut VectorcraftApp, at: egui::Pos2) {
 
 /// The question's buttons answer only once it is armed, as the Live bar's question is: within the
 /// double-click time of the question showing (egui sizes a new window in its first frame), a click on
-/// OK, Enter, and Space on OK with the keyboard answer nothing; once that time has passed with
-/// nothing held, a click on OK writes the file. Escape closes the question at once.
+/// Replace Anyway, Enter, and Space on Replace Anyway with the keyboard answer nothing; once that time
+/// has passed with nothing held, a click on it writes the file. Escape closes the question at once.
 #[test]
 fn a_click_or_key_as_the_question_shows_answers_nothing() {
     let d = dir("armed");
@@ -554,7 +559,7 @@ fn a_click_or_key_as_the_question_shows_answers_nothing() {
     ask(&mut app);
     f.next(&mut app, vec![]);
     let nodes = f.next(&mut app, vec![]);
-    let (ok_id, ok_node) = button(&nodes, "OK");
+    let (ok_id, ok_node) = button(&nodes, REPLACE_ANYWAY);
     let ok_at = middle(ok_node);
     click(&mut f, &mut app, ok_at);
     assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "a click as it shows answers nothing");
@@ -563,13 +568,13 @@ fn a_click_or_key_as_the_question_shows_answers_nothing() {
     f.next(&mut app, vec![focus(ok_id)]);
     f.next(&mut app, vec![key(egui::Key::Space, true)]);
     f.next(&mut app, vec![key(egui::Key::Space, false)]);
-    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "nor Enter, nor Space on OK");
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "nor Enter, nor Space on Replace Anyway");
     assert!(f.time < f.double_click(), "all within the double-click time: {}", f.time);
     let wait = f.double_click();
     f.after(&mut app, wait);
     click(&mut f, &mut app, ok_at);
     crate::background::wait_all(&mut app);
-    assert_ne!(kind(&app), Some(LOSS_QUESTION), "a click once armed answers");
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "a click on Replace Anyway once armed answers");
     assert!(read(&path).starts_with(PDF_MAGIC), "and writes");
     // Escape at once.
     std::fs::write(&path, AS_OPENED).unwrap();
@@ -705,6 +710,49 @@ fn an_action_recorded_through_the_question_keeps_no_yes() {
     assert!(e.contains("acknowledgeLoss: true"), "{e}");
     assert_eq!(read(&path), AS_OPENED);
     std::fs::remove_dir_all(d).ok();
+}
+
+/// The question's buttons say what they do: Replace Anyway (no OK), Save As… and Cancel, in the
+/// platform's order: on Windows the action first and Cancel last, on macOS and Linux Cancel just
+/// before the action. Save As… writes the route's output with the options its dialog had (a PDF 1.4)
+/// to the name a save panel picks, and the opened file stays as it was.
+#[test]
+fn the_question_s_buttons_say_what_they_do() {
+    let d = dir("buttons");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    app.ui.dialog.as_mut().unwrap().fields.insert("compatibility".into(), json!(OLDER_PDF));
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    assert!(nodes.iter().all(|(_, n)| n.label() != Some("OK")), "no OK");
+    let x = |label: &str| middle(button(&nodes, label).1).x;
+    let (replace, save_as, cancel) = (x(REPLACE_ANYWAY), x(SAVE_AS), x("Cancel"));
+    if cfg!(windows) {
+        assert!(replace < save_as && save_as < cancel, "the action first, Cancel last: {replace} {save_as} {cancel}");
+    } else {
+        assert!(save_as < cancel && cancel < replace, "Cancel just before the action: {save_as} {cancel} {replace}");
+    }
+    let other = path_in(&d, "other.pdf");
+    let picked = other.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+    let wait = f.double_click();
+    f.after(&mut app, wait);
+    click(&mut f, &mut app, middle(button(&nodes, SAVE_AS).1));
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "Save As… answers");
+    assert!(read(&other).starts_with(format!("%PDF-{OLDER_PDF}").as_bytes()), "the PDF, with the dialog's options");
+    assert_eq!(read(&path), AS_OPENED, "the opened file as it was");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The buttons' order on each platform, left to right, whichever this one is.
+#[test]
+fn the_question_s_buttons_follow_the_platform_s_order() {
+    use super::replace_opened::{Answer, order};
+    assert_eq!(order(true), [Answer::Replace, Answer::SaveAs, Answer::Cancel], "Windows");
+    assert_eq!(order(false), [Answer::SaveAs, Answer::Cancel, Answer::Replace], "macOS and Linux");
 }
 
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the

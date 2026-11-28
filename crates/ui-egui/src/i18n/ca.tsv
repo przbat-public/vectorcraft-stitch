@@ -7607,3 +7607,5 @@ embroidery	That would be more than {count} area changes, the most a design takes
 embroidery	Nothing was written: “{name}” is as it was.	No s’ha escrit res: “{name}” continua igual.
 # VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
 embroidery	Replacing “{name}” loses this for good	Si substituïu “{name}”, això es perdrà per sempre
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Substitueix igualment

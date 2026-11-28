@@ -7,17 +7,19 @@
 //! It is a dialog kind of its own, not the generic confirmation, so that habit can't answer it: it
 //! has no default button, since people must read it before they answer, so Enter answers nothing,
 //! not even on a button that has the keyboard. Its buttons answer only once it is armed, as the Live
-//! bar's question is: a click or key meant for what came before it answers nothing. Escape and
-//! Cancel close it and write nothing, which the status bar says, and show again the dialog whose OK
-//! asked it (Save PDF, Save for Office Documents, Text Export Options, Print, Save for Web), with the
-//! options it had. OK writes the file; only the person at the keyboard can press it, never an agent.
+//! bar's question is: a click or key meant for what came before it answers nothing. They say what
+//! they do, in the platform's order ([`order`]): Replace Anyway, in the destructive style, writes the
+//! file, and only the person at the keyboard can press it, never an agent; Save As… writes the
+//! route's output under a name picked in a save panel instead; Escape and Cancel close it and write
+//! nothing, which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save
+//! for Office Documents, Text Export Options, Print, Save for Web), with the options it had.
 //!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
 //!
 //! Fields: `message` (the heading), `detail` (what writing over the file loses), `path` (the file),
 //! `__command` and `__params` (the route OK runs again: its params with `acknowledgeLoss`, and with
-//! `path` unless it is Save), `__shown` and `__armed` ([`armed`]).
+//! `path` unless it is Save), `__shown` and `__armed` ([`armed`]), `__saveAs` (Save As… pressed).
 
 use serde_json::{Value, json};
 
@@ -77,39 +79,130 @@ fn armed(ui: &egui::Ui, d: &mut Dialog) -> bool {
     was
 }
 
-/// What writing over the file loses, then Cancel and OK, which answer once the question is
-/// [`armed`]. Enter is taken out of this frame's input first, so that it presses neither, even the
-/// one with the keyboard (egui presses a focused button on Enter as on Space).
+/// The question's answers, one per button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    /// Replace Anyway: writes over the file.
+    Replace,
+    /// Save As…: writes the route's output under another name.
+    SaveAs,
+    /// Cancel: writes nothing.
+    Cancel,
+}
+
+/// The buttons left to right on Windows (`windows`), where the action comes first and Cancel last,
+/// and on macOS and Linux, where Cancel comes just before the action, at the row's end. Habit then
+/// lands on Cancel on each: unlike the app's other dialogs, whose OK is last everywhere.
+pub(crate) fn order(windows: bool) -> [Answer; 3] {
+    if windows { [Answer::Replace, Answer::SaveAs, Answer::Cancel] } else { [Answer::SaveAs, Answer::Cancel, Answer::Replace] }
+}
+
+/// The field Save As… sets before it confirms.
+const SAVE_AS: &str = "__saveAs";
+/// The room between two buttons, points (as the shared frame's).
+const BUTTON_GAP: f32 = 8.0;
+/// The dialog buttons' height, least width and room around their words, points, and their corners'
+/// radius (`widgets::buttons`' primary and secondary buttons').
+const BUTTON_HEIGHT: f32 = 28.0;
+const BUTTON_LEAST_WIDTH: f32 = 72.0;
+const BUTTON_PADDING: f32 = 32.0;
+const BUTTON_CORNER: u8 = 6;
+/// How much of the error colour a destructive button shows while hovered: a shade darker.
+const HOVER_SHADE: f32 = 0.85;
+
+/// The button that replaces the file, in the destructive style: the error colour with white words,
+/// never the accent of a routine OK.
+fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let t = Tokens::get(ui.ctx());
+    let galley = ui.painter().layout_no_wrap(text.to_string(), crate::theme::semibold(12.5), egui::Color32::WHITE);
+    let size = egui::vec2((galley.size().x + BUTTON_PADDING).max(BUTTON_LEAST_WIDTH), BUTTON_HEIGHT);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
+    let shade = |c: u8| (f32::from(c) * HOVER_SHADE).round().clamp(0.0, 255.0) as u8;
+    let e = t.error;
+    let fill = if resp.hovered() { egui::Color32::from_rgb(shade(e.r()), shade(e.g()), shade(e.b())) } else { e };
+    ui.painter().rect_filled(rect, egui::CornerRadius::same(BUTTON_CORNER), fill);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, egui::Color32::WHITE);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
+    resp
+}
+
+/// What writing over the file loses, in the words' own colour, then the buttons in the platform's
+/// [`order`], which answer once the question is [`armed`]. Enter is taken out of this frame's input
+/// first, so that it presses none, even the one with the keyboard (egui presses a focused button on
+/// Enter as on Space).
 fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogAction {
     ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })));
     let armed = armed(ui, d);
     let detail = d.str("detail");
     if !detail.is_empty() {
-        ui.label(egui::RichText::new(detail).color(Tokens::get(ui.ctx()).text_dim));
+        ui.label(egui::RichText::new(detail).color(Tokens::get(ui.ctx()).text));
     }
     ui.add_space(16.0);
-    let mut action = DialogAction::None;
+    let mut pressed = None;
     let row = egui::vec2(ui.min_rect().width(), ui.spacing().interact_size.y);
+    // Right to left: the last button first.
     ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if widgets::primary_button(ui, "OK").clicked() && armed {
-            action = DialogAction::Confirm;
-        }
-        ui.add_space(8.0);
-        if widgets::secondary_button(ui, "Cancel").clicked() && armed {
-            action = DialogAction::Cancel;
+        for (i, answer) in order(cfg!(windows)).into_iter().rev().enumerate() {
+            if i > 0 {
+                ui.add_space(BUTTON_GAP);
+            }
+            let r = match answer {
+                Answer::Replace => destructive_button(ui, crate::et!("Replace Anyway")),
+                Answer::SaveAs => widgets::secondary_button(ui, "Save As…"),
+                Answer::Cancel => widgets::secondary_button(ui, "Cancel"),
+            };
+            if r.clicked() && armed {
+                pressed = Some(answer);
+            }
         }
     });
-    action
+    match pressed {
+        Some(Answer::Replace) => {
+            d.fields.remove(SAVE_AS);
+            DialogAction::Confirm
+        }
+        Some(Answer::SaveAs) => {
+            d.fields.insert(SAVE_AS.into(), json!(true));
+            DialogAction::Confirm
+        }
+        Some(Answer::Cancel) => DialogAction::Cancel,
+        None => DialogAction::None,
+    }
 }
 
-/// OK: closes, then runs the route again, so that a dialog it opens stays open. Only the person at
-/// the keyboard agrees: while automation acts (a control or MCP request, a frame of an agent's
-/// input) OK is refused and the question stays open, as plug-in approval refuses it.
+/// Replace Anyway: closes, then runs the route again, so that a dialog it opens stays open. Only the
+/// person at the keyboard agrees: while automation acts (a control or MCP request, a frame of an
+/// agent's input) it is refused and the question stays open, as plug-in approval refuses it. Save
+/// As… ([`save_elsewhere`]) when it was pressed.
 fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
+    if d.bool(SAVE_AS) {
+        return save_elsewhere(app, d);
+    }
     if app.automation_is_acting() {
         return Err("Only the person at the keyboard can agree to replace the file this document was opened from".into());
     }
     let params = d.fields.get("__params").cloned().unwrap_or_else(|| json!({}));
     app.ui.dialog = None;
     app.run(&d.str("__command"), params)
+}
+
+/// Save As…: the route again with the same options, written under a name picked in a save panel for
+/// a file of this one's type, not over it (over it, the route asks again). Save's route is Save As.
+/// A save panel shown off the UI thread runs this again when it answers (`dialogs::confirm` runs it
+/// as an entry); meanwhile the question stays open, its Replace Anyway its own again.
+fn save_elsewhere(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
+    if let Some(open) = app.ui.dialog.as_mut().filter(|q| q.kind == KIND) {
+        open.fields.remove(SAVE_AS);
+    }
+    let ext = vectorcraft_engine::cmd::fileio::extension(&d.str("path"));
+    let path = crate::io::target_path(app, None, &ext)?;
+    let mut params = d.fields.get("__params").cloned().unwrap_or_else(|| json!({}));
+    if let Some(o) = params.as_object_mut() {
+        o.remove("acknowledgeLoss");
+        o.insert("path".into(), json!(path));
+    }
+    let command = d.str("__command");
+    let command = if command == "file.save" { "file.saveAs" } else { command.as_str() };
+    app.ui.dialog = None;
+    app.run(command, params)
 }

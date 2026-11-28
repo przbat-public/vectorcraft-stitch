@@ -7580,3 +7580,5 @@ embroidery	That would be more than {count} area changes, the most a design takes
 embroidery	Nothing was written: “{name}” is as it was.	Hiçbir şey yazılmadı: "{name}" olduğu gibi duruyor.
 # VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
 embroidery	Replacing “{name}” loses this for good	"{name}" değiştirilirse bu kalıcı olarak kaybolur
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Yine de Değiştir

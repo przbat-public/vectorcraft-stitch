@@ -1553,3 +1553,37 @@ fn a_placed_design_keeps_its_needle_points_beside_planned_art() {
         .collect();
     assert!(steps.iter().all(|&(dx, dy)| dx == 2.0 && dy == 1.0), "{steps:?}");
 }
+
+/// The notes a document is marked with in the next test, as if opening its file had left each out:
+/// more than the refusal quotes.
+const FIVE_NOTES: [&str; 5] = ["hidden type", "hidden layers", "a pattern drawn as shapes", "art far off the page", "the file's own section"];
+
+/// `document.overwriteLosses` says whether writing a path over the file the document was opened
+/// from loses something and lists every note, five here where the refusal quotes three and how many
+/// more; it touches nothing, not the file, its time or the document. Another path loses nothing, and
+/// a request without a path is refused.
+#[test]
+fn overwrite_losses_lists_every_loss_and_touches_nothing() {
+    let d = std::env::temp_dir().join(format!("vc-overwrite-losses-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("opened.pdf").to_string_lossy().into_owned();
+    std::fs::write(&path, b"as opened").unwrap();
+    let mut s = art();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(path.clone());
+    st.import_losses = FIVE_NOTES.iter().map(|n| n.to_string()).collect();
+    let stamp = || std::fs::metadata(&path).and_then(|m| m.modified()).unwrap();
+    let (before, at) = (std::fs::read(&path).unwrap(), stamp());
+    let undo = s.doc().unwrap().history.undo.len();
+    let r = s.execute("document.overwriteLosses", &json!({"path": path})).unwrap();
+    assert_eq!(r, json!({"loses": true, "losses": FIVE_NOTES, "openedFrom": path}));
+    assert_eq!((std::fs::read(&path).unwrap(), stamp()), (before, at), "the file untouched");
+    assert_eq!(s.doc().unwrap().history.undo.len(), undo, "the document too");
+    let other = d.join("other.pdf").to_string_lossy().into_owned();
+    let r = s.execute("document.overwriteLosses", &json!({"path": other})).unwrap();
+    assert_eq!(r, json!({"loses": false, "losses": [], "openedFrom": path}));
+    assert!(s.execute("document.overwriteLosses", &json!({})).is_err(), "a path is needed");
+    let e = s.execute("document.export", &json!({"path": path, "format": "pdf"})).unwrap_err().to_string();
+    assert!(e.contains("; 2 more"), "the refusal quotes three: {e}");
+    std::fs::remove_dir_all(d).ok();
+}

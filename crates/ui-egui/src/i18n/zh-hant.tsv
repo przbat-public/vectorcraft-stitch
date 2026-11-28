@@ -7263,3 +7263,8 @@ embroidery	Nothing was written: “{name}” is as it was.	未寫入任何內容
 embroidery	Replacing “{name}” loses this for good	取代「{name}」會永久遺失以下內容
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	仍要取代
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	開啟時略過了 VectorCraft 尚無法讀取的以下內容：
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft 無法按原樣再次寫入此檔案：
+embroidery	Save As… keeps the file as it is.	「另存新檔…」會保留檔案原樣。
+	Losses When Replacing the Opened File	取代已開啟檔案的損失

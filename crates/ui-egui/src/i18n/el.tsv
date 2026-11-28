@@ -7581,3 +7581,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Δεν γράφτηκ
 embroidery	Replacing “{name}” loses this for good	Με την αντικατάσταση του «{name}» αυτό χάνεται οριστικά
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Αντικατάσταση ούτως ή άλλως
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Κατά το άνοιγμα παραλείφθηκαν στοιχεία που το VectorCraft δεν μπορεί ακόμη να διαβάσει:
+embroidery	VectorCraft can't write this file again as it is:	Το VectorCraft δεν μπορεί να γράψει ξανά αυτό το αρχείο όπως είναι:
+embroidery	Save As… keeps the file as it is.	Η «Αποθήκευση ως…» κρατά το αρχείο όπως είναι.
+	Losses When Replacing the Opened File	Απώλειες κατά την αντικατάσταση του ανοιγμένου αρχείου

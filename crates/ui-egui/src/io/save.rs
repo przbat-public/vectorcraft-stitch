@@ -333,11 +333,14 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     // VectorCraft Stitch: each note in the interface language, and a file of a format VectorCraft
     // reads but doesn't write (SEW, HUS) said to be one, since opening it may have left nothing out.
     let shown: Vec<String> = losses.iter().map(|n| crate::i18n::message(crate::i18n::current(), n)).collect();
-    let what = fileio::losses_summary(&shown);
+    // VectorCraft Stitch: every note, not three and how many more; the question lists them, and
+    // the detail (screen readers' description of it) quotes them all.
+    let what = shown.iter().map(|n| format!("“{n}”")).collect::<Vec<_>>().join("; ");
     let name = fileio::file_name(path);
     // VectorCraft Stitch: the heading leads with what is lost.
     let message = crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", &name)]);
-    let frame = if losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE) {
+    let not_written = losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE);
+    let frame = if not_written {
         crate::et!(
             "VectorCraft can't write this file again as it is ({what}), so replacing it loses it for good. Save under another name to keep it."
         )
@@ -345,13 +348,20 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
         tl!("Opening it left out what VectorCraft can't read yet ({what}), so replacing it loses that for good. Save under another name to keep it.")
     };
     let detail = crate::i18n::fmt(frame, &[("what", &what)]);
+    // VectorCraft Stitch: the line over the question's list of what is lost.
+    let intro = if not_written {
+        crate::et!("VectorCraft can't write this file again as it is:")
+    } else {
+        crate::et!("Opening it left out what VectorCraft can't read yet:")
+    };
     let mut params = acknowledged(params);
     if command != "file.save" {
         params["path"] = json!(path);
     }
     // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
     let kind = crate::embroidery::replace_opened::KIND;
-    crate::embroidery::replace_opened::ask(app, &message, &detail, path, command, params);
+    let words = crate::embroidery::replace_opened::Words { message, detail, intro: intro.to_string(), losses: shown };
+    crate::embroidery::replace_opened::ask(app, words, path, command, params);
     Some(json!({ "pending": kind }))
 }
 

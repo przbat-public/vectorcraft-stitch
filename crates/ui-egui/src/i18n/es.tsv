@@ -7571,3 +7571,8 @@ embroidery	Nothing was written: “{name}” is as it was.	No se ha escrito nada
 embroidery	Replacing “{name}” loses this for good	Al reemplazar “{name}”, esto se pierde para siempre
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Reemplazar de todos modos
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Al abrirlo quedó fuera lo que VectorCraft aún no puede leer:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft no puede volver a escribir este archivo tal como está:
+embroidery	Save As… keeps the file as it is.	“Guardar como…” conserva el archivo tal como está.
+	Losses When Replacing the Opened File	Pérdidas al reemplazar el archivo abierto

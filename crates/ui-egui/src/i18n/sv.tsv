@@ -9114,3 +9114,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Inget skrevs: ”{nam
 embroidery	Replacing “{name}” loses this for good	Om du ersätter ”{name}” går detta förlorat för alltid
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Ersätt ändå
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	När filen öppnades utelämnades det som VectorCraft inte kan läsa än:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft kan inte skriva den här filen igen som den är:
+embroidery	Save As… keeps the file as it is.	”Spara som…” behåller filen som den är.
+	Losses When Replacing the Opened File	Förluster när den öppnade filen ersätts

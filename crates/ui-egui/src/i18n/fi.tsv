@@ -7664,3 +7664,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Mitään ei kirjoitet
 embroidery	Replacing “{name}” loses this for good	Jos korvaat tiedoston ”{name}”, tämä menetetään lopullisesti
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Korvaa silti
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Avattaessa jätettiin pois se, mitä VectorCraft ei vielä osaa lukea:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft ei osaa kirjoittaa tätä tiedostoa uudelleen sellaisenaan:
+embroidery	Save As… keeps the file as it is.	”Tallenna nimellä…” säilyttää tiedoston ennallaan.
+	Losses When Replacing the Opened File	Menetykset avatun tiedoston korvaamisessa

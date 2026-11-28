@@ -9008,3 +9008,8 @@ embroidery	Nothing was written: “{name}” is as it was.	कुछ भी न�
 embroidery	Replacing “{name}” loses this for good	“{name}” को रिप्लेस करने से यह हमेशा के लिए खो जाएगा
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	फिर भी बदलें
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	ओपन करते समय वे हिस्से छूट गए जिन्हें VectorCraft अभी पढ़ नहीं सकता:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft इस फ़ाइल को उसके मौजूदा रूप में दोबारा नहीं लिख सकता:
+embroidery	Save As… keeps the file as it is.	“सेव ऐज़…” फ़ाइल को जैसी है वैसी ही रखता है।
+	Losses When Replacing the Opened File	खोली गई फ़ाइल बदलने पर होने वाले नुकसान

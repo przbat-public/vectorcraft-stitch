@@ -7210,3 +7210,8 @@ embroidery	Nothing was written: “{name}” is as it was.	아무것도 기록�
 embroidery	Replacing “{name}” loses this for good	“{name}”을(를) 바꾸면 다음 내용이 영구히 사라집니다
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	그래도 바꾸기
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	파일을 열 때 VectorCraft가 아직 읽지 못하는 다음 내용이 제외되었습니다:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft는 이 파일을 있는 그대로 다시 쓸 수 없습니다:
+embroidery	Save As… keeps the file as it is.	“다른 이름으로 저장…”을 사용하면 파일이 그대로 유지됩니다.
+	Losses When Replacing the Opened File	연 파일을 바꿀 때 사라지는 내용

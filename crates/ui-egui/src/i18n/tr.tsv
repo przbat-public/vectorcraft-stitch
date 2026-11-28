@@ -7582,3 +7582,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Hiçbir şey yazılma
 embroidery	Replacing “{name}” loses this for good	"{name}" değiştirilirse bu kalıcı olarak kaybolur
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Yine de Değiştir
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Açılırken VectorCraft'ın henüz okuyamadığı şunlar dışarıda kaldı:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft bu dosyayı olduğu gibi yeniden yazamaz:
+embroidery	Save As… keeps the file as it is.	"Farklı Kaydet…" dosyayı olduğu gibi korur.
+	Losses When Replacing the Opened File	Açılan Dosyayı Değiştirmenin Kayıpları

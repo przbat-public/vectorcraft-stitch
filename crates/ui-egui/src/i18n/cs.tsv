@@ -7629,3 +7629,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Nic nebylo zapsáno: 
 embroidery	Replacing “{name}” loses this for good	Nahrazením souboru „{name}“ se toto nenávratně ztratí
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Přesto nahradit
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Při otevírání bylo vynecháno, co VectorCraft zatím neumí přečíst:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft neumí tento soubor znovu zapsat v současné podobě:
+embroidery	Save As… keeps the file as it is.	Volba „Uložit jako…“ ponechá soubor beze změny.
+	Losses When Replacing the Opened File	Ztráty při nahrazení otevřeného souboru

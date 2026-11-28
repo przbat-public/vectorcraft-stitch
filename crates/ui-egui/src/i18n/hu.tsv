@@ -7613,3 +7613,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Semmi sem íródott k
 embroidery	Replacing “{name}” loses this for good	„{name}” felülírásával ez végleg elvész
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Felülírás mégis
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Megnyitáskor kimaradt, amit a VectorCraft még nem tud beolvasni:
+embroidery	VectorCraft can't write this file again as it is:	A VectorCraft nem tudja újra kiírni ezt a fájlt úgy, ahogy van:
+embroidery	Save As… keeps the file as it is.	A „Mentés másként…” változatlanul megtartja a fájlt.
+	Losses When Replacing the Opened File	Veszteségek a megnyitott fájl felülírásakor

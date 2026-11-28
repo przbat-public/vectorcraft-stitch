@@ -51,6 +51,8 @@ const SAVE_PDF_DIALOG: &str = "savePdf";
 const OLDER_PDF: &str = "1.4";
 /// What a file marked as opened holds before anything writes over it.
 const AS_OPENED: &[u8] = b"as opened";
+/// Notes a document is marked with, as if opening its file had left each out: more than three.
+const FIVE_NOTES: [&str; 5] = ["hidden type", "hidden layers", "a pattern drawn as shapes", "art far off the page", "the file's own section"];
 /// The note a document marked as opened carries, as if opening its file had left text out.
 const HIDDEN_TYPE: &str = "hidden type";
 /// The engine's words when it refuses to write over a file VectorCraft can't write again.
@@ -842,6 +844,27 @@ fn screen_readers_hear_the_loss() {
         assert!(inside.contains(&button(&nodes, label).0), "{label} inside it");
     }
     assert!(focused(&f).is_some_and(|id| inside.contains(&id)), "the keyboard inside it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The question shows every loss: five here, where it quoted three and how many more, each a line of
+/// a short list that scrolls when long; its fields list them too.
+#[test]
+fn the_question_shows_every_loss() {
+    let d = dir("every-loss");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    app.session.doc_mut().unwrap().import_losses = FIVE_NOTES.iter().map(|n| n.to_string()).collect();
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    // A label's words are its node's value.
+    let shown: Vec<&str> = nodes.iter().filter(|(_, n)| n.role() == Role::Label).filter_map(|(_, n)| n.value()).collect();
+    for note in FIVE_NOTES {
+        assert!(shown.iter().any(|t| t.contains(note)), "{note} shown: {shown:?}");
+    }
+    assert_eq!(app.ui.dialog.as_ref().unwrap().fields.get("losses"), Some(&json!(FIVE_NOTES)));
     std::fs::remove_dir_all(d).ok();
 }
 

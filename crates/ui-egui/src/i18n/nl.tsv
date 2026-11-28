@@ -7439,3 +7439,8 @@ embroidery	Nothing was written: “{name}” is as it was.	Er is niets geschreve
 embroidery	Replacing “{name}” loses this for good	Als u „{name}” vervangt, gaat dit definitief verloren
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	Toch vervangen
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Bij het openen is weggelaten wat VectorCraft nog niet kan lezen:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft kan dit bestand niet opnieuw schrijven zoals het is:
+embroidery	Save As… keeps the file as it is.	Met „Opslaan als…” blijft het bestand zoals het is.
+	Losses When Replacing the Opened File	Verlies bij vervangen van het geopende bestand

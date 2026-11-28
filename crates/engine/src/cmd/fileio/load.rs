@@ -992,6 +992,18 @@ pub fn overwrite_losses<'a>(st: &'a crate::DocState, target: &str, p: &Value) ->
     (!bool_or(p, "acknowledgeLoss", false) && same_file(source, target)).then_some(st.import_losses.as_slice())
 }
 
+/// VectorCraft Stitch: `document.overwriteLosses {path}`, [`overwrite_losses`] as data for callers
+/// that check before they write: whether writing `path` loses something for good, every note of
+/// what (the refusal quotes three and how many more), and the file the document was opened from
+/// when opening it left something out (else null). Reads and writes nothing.
+pub(super) fn overwrite_losses_of(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "document.overwriteLosses";
+    let path = str_param(p, "path").ok_or_else(|| bad(CMD, "path is required: the file a write would go to"))?;
+    let st = s.active().ok_or(EngineError::NoDocument)?;
+    let losses = overwrite_losses(st, path, &json!({})).unwrap_or_default();
+    Ok(json!({ "loses": !losses.is_empty(), "losses": losses, "openedFrom": st.imported_from }))
+}
+
 /// Up to three of `losses`, quoted, and how many more.
 pub fn losses_summary(losses: &[String]) -> String {
     let mut what = losses.iter().take(3).map(|n| format!("“{n}”")).collect::<Vec<_>>().join("; ");

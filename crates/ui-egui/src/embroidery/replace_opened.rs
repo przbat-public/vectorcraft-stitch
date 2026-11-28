@@ -22,7 +22,9 @@
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
 //!
-//! Fields: `message` (the heading), `detail` (what writing over the file loses), `path` (the file),
+//! Fields: `message` (the heading), `detail` (one sentence of what writing over the file loses, every
+//! note quoted: screen readers' description), `intro` and `losses` (the line over the list of what is
+//! lost, and every note of it, each a line of the list, which scrolls when long), `path` (the file),
 //! `__command` and `__params` (the route OK runs again: its params with `acknowledgeLoss`, and with
 //! `path` unless it is Save), `__shown` and `__armed` ([`armed`]), `__saveAs` (Save As… pressed),
 //! `__focused` (Cancel was given the keyboard).
@@ -42,12 +44,29 @@ pub const KIND: &str = "replaceOpenedFile";
 pub(crate) const SPEC: DialogSpec =
     DialogSpec { heading: |d| d.str("message"), body_with_actions: Some(body), confirm, ok: None, max_width: Some(420.0), ..DialogSpec::FORM };
 
-/// Ask `message`, with `detail` under it (both in the interface language), before writing `path`;
-/// OK runs `command` with `params`. Over the dialog open now, as it is, which Cancel shows again:
-/// the dialog whose OK runs the route asks while it is still open.
-pub(crate) fn ask(app: &mut VectorcraftApp, message: &str, detail: &str, path: &str, command: &str, params: Value) {
+/// The question's words, in the interface language.
+pub(crate) struct Words {
+    /// The heading, which leads with what is lost.
+    pub message: String,
+    /// One sentence of what writing over the file loses, quoting every note: screen readers' description
+    /// of the question.
+    pub detail: String,
+    /// The line over the list of what is lost.
+    pub intro: String,
+    /// Every note of what is lost, each a line of the list.
+    pub losses: Vec<String>,
+}
+
+/// Ask with `words` before writing `path`; Replace Anyway runs `command` with `params`. Over the
+/// dialog open now, as it is, which Cancel shows again: the dialog whose OK runs the route asks
+/// while it is still open.
+pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, command: &str, params: Value) {
     let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
-    let fields = json!({"message": message, "detail": detail, "path": path, "__command": command, "__params": params, crate::dialogs::PARENT: under});
+    let Words { message, detail, intro, losses } = words;
+    let fields = json!({
+        "message": message, "detail": detail, "intro": intro, "losses": losses, "path": path,
+        "__command": command, "__params": params, crate::dialogs::PARENT: under,
+    });
     app.ui.dialog = Some(Dialog::new(KIND, fields));
 }
 
@@ -103,6 +122,10 @@ pub(crate) fn order(windows: bool) -> [Answer; 3] {
     if windows { [Answer::Replace, Answer::SaveAs, Answer::Cancel] } else { [Answer::SaveAs, Answer::Cancel, Answer::Replace] }
 }
 
+/// The list of what is lost: the most of it shown before it scrolls, and the room above and below
+/// it, points (about five lines of the interface's text).
+const LIST_HEIGHT: f32 = 96.0;
+const LIST_GAP: f32 = 6.0;
 /// The field Save As… sets before it confirms.
 const SAVE_AS: &str = "__saveAs";
 /// The room between two buttons, points (as the shared frame's).
@@ -206,11 +229,19 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
     ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })));
     let armed = armed(ui, d);
     let focus_cancel = keep_keyboard(ui, d);
-    let detail = d.str("detail");
-    announce(ui, &detail);
-    if !detail.is_empty() {
-        ui.label(egui::RichText::new(detail).color(Tokens::get(ui.ctx()).text));
-    }
+    announce(ui, &d.str("detail"));
+    let t = Tokens::get(ui.ctx());
+    ui.label(egui::RichText::new(d.str("intro")).color(t.text));
+    ui.add_space(LIST_GAP);
+    let losses: Vec<String> =
+        d.fields.get("losses").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+    egui::ScrollArea::vertical().max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
+        for loss in &losses {
+            ui.label(egui::RichText::new(format!("•  {loss}")).color(t.text));
+        }
+    });
+    ui.add_space(LIST_GAP);
+    ui.label(egui::RichText::new(crate::et!("Save As… keeps the file as it is.")).color(t.text));
     ui.add_space(16.0);
     let mut pressed = None;
     let row = egui::vec2(ui.min_rect().width(), ui.spacing().interact_size.y);

@@ -7314,3 +7314,8 @@ embroidery	Nothing was written: “{name}” is as it was.	何も書き込まれ
 embroidery	Replacing “{name}” loses this for good	「{name}」を置き換えると、次の内容が完全に失われます
 # VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
 embroidery	Replace Anyway	それでも置き換える
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	開いたときに、VectorCraft がまだ読み込めない次の内容が除外されました：
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft ではこのファイルをそのままの形で書き出し直せません：
+embroidery	Save As… keeps the file as it is.	「別名で保存…」ならファイルはそのまま残ります。
+	Losses When Replacing the Opened File	開いたファイルを置き換えると失われる内容

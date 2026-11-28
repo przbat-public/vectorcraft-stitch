@@ -333,7 +333,22 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
 /// (an export's file per artboard beside it): the question names it, and its Replace Anyway runs
 /// `command` with `params`, `path` and `acknowledgeLoss`.
 pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, path: &str, command: &str, params: &Value) -> Option<Value> {
-    let losses = fileio::overwrite_losses(app.session.active()?, named, params)?;
+    let losses = fileio::overwrite_losses(app.session.active()?, named, params)?.to_vec();
+    let words = loss_words(&losses, named);
+    let mut params = acknowledged(params);
+    if command != "file.save" {
+        params["path"] = json!(path);
+    }
+    // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
+    let kind = crate::embroidery::replace_opened::KIND;
+    crate::embroidery::replace_opened::ask(app, words, named, command, params);
+    Some(json!({ "pending": kind }))
+}
+
+/// VectorCraft Stitch: the words of the question before writing over `named`, which loses `losses`
+/// (the notes of what opening it left out, or that VectorCraft can't write it again as it is), in
+/// the interface language.
+pub(crate) fn loss_words(losses: &[String], named: &str) -> crate::embroidery::replace_opened::Words {
     // VectorCraft Stitch: each note in the interface language, and a file of a format VectorCraft
     // reads but doesn't write (SEW, HUS) said to be one, since opening it may have left nothing out.
     let shown: Vec<String> = losses.iter().map(|n| crate::i18n::message(crate::i18n::current(), n)).collect();
@@ -365,15 +380,7 @@ pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, pat
     } else {
         crate::et!("Opening it left out what VectorCraft can't read yet:")
     };
-    let mut params = acknowledged(params);
-    if command != "file.save" {
-        params["path"] = json!(path);
-    }
-    // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
-    let kind = crate::embroidery::replace_opened::KIND;
-    let words = crate::embroidery::replace_opened::Words { message, detail, intro: intro.to_string(), losses: shown };
-    crate::embroidery::replace_opened::ask(app, words, named, command, params);
-    Some(json!({ "pending": kind }))
+    crate::embroidery::replace_opened::Words { message, detail, intro: intro.to_string(), losses: shown }
 }
 
 /// Does a save (`mode`) to a picked file of format `f` ask for its options first? Native and `.ai`

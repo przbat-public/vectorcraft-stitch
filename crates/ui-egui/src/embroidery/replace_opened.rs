@@ -57,6 +57,9 @@ pub(crate) struct Words {
     pub losses: Vec<String>,
 }
 
+/// The files an export encoded, by path, as they are to be written.
+pub(crate) type Encoded = Vec<(String, Vec<u8>)>;
+
 /// What the question asks about and runs, kept by the app: an agent can't change it.
 pub(crate) struct Pending {
     /// The document it was asked for (`DocState::uid`): it closes with it, and answers on it.
@@ -75,6 +78,9 @@ pub(crate) struct Pending {
     focused: bool,
     /// Save As… was pressed: its save panel may answer later.
     save_as: bool,
+    /// The files a background export encoded when it was started, which Replace Anyway writes as
+    /// they are (the project owner's choice): edits made since are not in them.
+    encoded: Option<Encoded>,
 }
 
 /// The question waiting for an answer, if any (for the tests: the app's own code reads its field).
@@ -93,13 +99,52 @@ pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can an
 pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, command: &str, params: Value) {
     let Some(doc) = app.session.active().map(|st| st.uid) else { return };
     let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
+    show(app, new_pending(doc, words, path, command, params, None), under);
+}
+
+/// The question about `path` for document `doc`, as it is first asked.
+fn new_pending(doc: u64, words: Words, path: &str, command: &str, params: Value, encoded: Option<Encoded>) -> Pending {
+    let (command, path) = (command.to_string(), path.to_string());
+    Pending { doc, path, command, params, words, shown: None, armed: false, focused: false, save_as: false, encoded }
+}
+
+/// Show question `q`, over the dialog `under` (as it was, which Cancel shows again).
+fn show(app: &mut VectorcraftApp, q: Pending, under: Option<Value>) {
+    let w = &q.words;
     let fields = json!({
-        "message": words.message, "detail": words.detail, "intro": words.intro, "losses": words.losses, "path": path,
+        "message": w.message, "detail": w.detail, "intro": w.intro, "losses": w.losses, "path": q.path,
         crate::dialogs::PARENT: under,
     });
     app.ui.dialog = Some(Dialog::new(KIND, fields));
-    let (command, path) = (command.to_string(), path.to_string());
-    app.embroidery.replace = Some(Pending { doc, path, command, params, words, shown: None, armed: false, focused: false, save_as: false });
+    app.embroidery.replace = Some(q);
+}
+
+/// Ask, for document `doc`, whether to write `files`, which a background export encoded when it was
+/// started and which go over `path`, the file `doc` was opened from: Replace Anyway writes them as
+/// they are; Save As… runs `command` with `params` again under another name. Asked from the
+/// export's completion, it waits while any dialog is open, as messages from background work wait
+/// (it takes no dialog's place), and shows over none.
+pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, command: &str, params: Value, files: Encoded) {
+    let q = new_pending(doc, words, path, command, params, Some(files));
+    if app.ui.dialog.is_some() || app.embroidery.replace.is_some() {
+        app.embroidery.replace_waiting.push(q);
+    } else {
+        show(app, q, None);
+    }
+}
+
+/// The next question that waited for no dialog to be open, once none is (each frame); one whose
+/// document has closed meanwhile is let go, saying that nothing was written.
+fn show_waiting(app: &mut VectorcraftApp) {
+    if app.ui.dialog.is_some() || app.embroidery.replace.is_some() || app.embroidery.replace_waiting.is_empty() {
+        return;
+    }
+    let q = app.embroidery.replace_waiting.remove(0);
+    if app.session.documents().iter().any(|d| d.uid == q.doc) {
+        show(app, q, None);
+    } else {
+        nothing_written(app, &q.path);
+    }
 }
 
 /// Cancel or Escape on question `d`, which closes as any dialog does (showing the dialog it was
@@ -186,6 +231,7 @@ fn focus_back_id() -> egui::Id {
 /// modal layer, as it is for a frame after it closes: the controls behind it drop the keyboard then.
 pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     close_with_its_document(app);
+    show_waiting(app);
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
         return;
     }
@@ -342,7 +388,22 @@ fn confirm(app: &mut VectorcraftApp, _: &Dialog) -> DialogResult {
         return save_elsewhere(app, q);
     }
     app.ui.dialog = None;
+    if let Some(files) = &q.encoded {
+        return write_encoded(app, files);
+    }
     app.run(&q.command, q.params)
+}
+
+/// Write `files`, a background export's as it encoded them, as the export writes its own → the
+/// first file's path; the status bar says what was written.
+fn write_encoded(app: &mut VectorcraftApp, files: &[(String, Vec<u8>)]) -> DialogResult {
+    for (path, bytes) in files {
+        crate::io::write_to(&mut app.services, path, bytes)?;
+    }
+    let first = files.first().map(|(p, _)| p.clone()).unwrap_or_default();
+    let what = if files.len() > 1 { format!("{} files", files.len()) } else { first.clone() };
+    app.status(format!("Exported {what}"));
+    Ok(json!({ "path": first }))
 }
 
 /// Make document `uid` the active one, as a save panel's answer does for what asked → false when it

@@ -996,17 +996,102 @@ fn export_as_with_artboards_asks_about_each_file_it_writes() {
     ok(&mut app);
     crate::background::wait_all(&mut app);
     assert!(std::fs::metadata(&main).is_ok() && read(&front) != AS_OPENED, "Replace Anyway writes them all");
-    // Another document active by the time the export, in the background, is encoded: nothing
-    // written, and said so.
+    // Another document active by the time the export, in the background, is encoded: the question
+    // still asks, for the exporting document; that document closed meanwhile, nothing is written.
     std::fs::write(&front, AS_OPENED).unwrap();
     std::fs::remove_file(&main).unwrap();
     app.services.write_shared = Some(std::sync::Arc::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string())));
+    let exporting = app.session.active().unwrap().uid;
     crate::io::export(&mut app, Some("eps"), Some(main.clone()), &json!({"useArtboards": true})).unwrap();
     app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
     crate::background::wait_all(&mut app);
-    assert!(app.ui.dialog.is_none() && std::fs::metadata(&main).is_err() && read(&front) == AS_OPENED, "nothing asked or written");
+    assert_eq!(super::replace_opened::pending(&app).map(|q| q.doc), Some(exporting), "asked for the exporting document");
+    // Closed as the app closes it once its own question is answered (Don't Save).
+    let index = app.session.documents().iter().position(|d| d.uid == exporting).unwrap();
+    app.session.execute("file.close", &json!({"index": index})).unwrap();
+    dialogs::confirm(&mut app).unwrap();
+    assert!(std::fs::metadata(&main).is_err() && read(&front) == AS_OPENED, "closed: nothing written");
     let said = crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", "poster_Front.eps")]);
     assert_eq!(app.ui.status, said);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The colour of the rectangles the background export tests draw, and its channels.
+const MARKED_FILL: &str = "#123456";
+const MARKED_RGB: [u8; 3] = [0x12, 0x34, 0x56];
+/// Where the rectangle drawn while the export runs lies on the Front artboard, points (pixels at
+/// the PNG export's 72 ppi), and a pixel inside it.
+const LATE_RECT: (u32, u32, u32) = (60, 60, 20);
+const INSIDE_LATE_RECT: (u32, u32) = (70, 70);
+
+/// A document of two artboards, Front and Back, one rectangle of [`MARKED_FILL`], marked as opened
+/// from `poster-Front.png` in `d` (opening it left text out), written by the app's shared writer,
+/// so that Export As runs in the background → that file's path.
+fn exporting_in_the_background(app: &mut VectorcraftApp, d: &Path) -> String {
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+    }
+    app.run("paint.setStroke", json!({"none": true})).unwrap();
+    app.run("paint.setFill", json!({"color": MARKED_FILL})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let front = path_in(d, "poster-Front.png");
+    std::fs::write(&front, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(front.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    app.services.write_shared = Some(std::sync::Arc::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string())));
+    front
+}
+
+/// A background Export As asks with its own document's record, whichever is active when it is
+/// done (here a copy made by New Document from State, which carries the same record), and its
+/// Replace Anyway writes the files as they were encoded when Export As was clicked: the rectangle
+/// drawn while it ran is not in them.
+#[test]
+fn a_background_export_asks_about_and_writes_what_it_encoded() {
+    let d = dir("background-encoded");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    let exporting = app.session.active().unwrap().uid;
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let (x, y, side) = LATE_RECT;
+    app.run("shape.rectangle", json!({"x": x, "y": y, "width": side, "height": side})).unwrap();
+    app.run("edit.newDocumentFromState", json!({})).unwrap();
+    assert_ne!(app.session.active().unwrap().uid, exporting, "another document active");
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "asked");
+    assert_eq!(super::replace_opened::pending(&app).map(|q| q.doc), Some(exporting), "for the exporting document");
+    assert_eq!(read(&front), AS_OPENED, "nothing written yet");
+    ok(&mut app);
+    let written = image::load_from_memory(&read(&front)).unwrap().to_rgba8();
+    let (px, py) = INSIDE_LATE_RECT;
+    let late = written.get_pixel(px, py).0;
+    assert_ne!(late[..3], MARKED_RGB, "the rectangle drawn while it ran is not in it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question a background export raises while another dialog is open waits: that dialog stays,
+/// with its fields, and the question shows once it has closed.
+#[test]
+fn a_background_exports_question_waits_for_the_open_dialog() {
+    let d = dir("background-waits");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    let mut f = Frames::new(&mut app);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let fields = json!({"ppi": OFFICE_PPI_CHANGED, "transparent": true, "artboard": 0});
+    app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    crate::background::wait_all(&mut app);
+    f.next(&mut app, vec![]);
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::office_export::KIND).map(options);
+    assert_eq!(open, Some(before), "the open dialog stays, with its fields");
+    dialogs::cancel(&mut app);
+    f.next(&mut app, vec![]);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question once it has closed");
+    assert!(app.ui.dialog.as_ref().is_some_and(|q| q.fields.get(crate::dialogs::PARENT).is_none_or(Value::is_null)), "over no dialog");
+    assert_eq!(read(&front), AS_OPENED);
     std::fs::remove_dir_all(d).ok();
 }
 

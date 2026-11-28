@@ -116,6 +116,8 @@ pub struct Embroidery {
     /// The question before writing over the file the document was opened from: what it asks about
     /// and runs, which no agent can set ([`replace_opened`]).
     pub(crate) replace: Option<replace_opened::Pending>,
+    /// Such questions from background work, waiting for no dialog to be open.
+    pub(crate) replace_waiting: Vec<replace_opened::Pending>,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top

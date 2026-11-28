@@ -1,6 +1,6 @@
 use super::save::{
-    ask_before_losing, ask_before_losing_about, export_path, is_web, remember_active_artboard, report_saved, report_write_error, saved_status,
-    target_path, target_path_keeping, view_file, write_encoded, write_named, write_reporting,
+    ask_before_losing, export_path, is_web, remember_active_artboard, report_saved, report_write_error, saved_status, target_path,
+    target_path_keeping, view_file, write_encoded, write_named, write_reporting,
 };
 use super::{EngineError, Progress, Value, VectorcraftApp, Writer, background, cancel, fileio, json, progress};
 
@@ -62,6 +62,13 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     // is checked once they are named, before the first is written, and the question then asks about
     // that file ([`ASKS_ABOUT`]).
     let opened = app.session.active().and_then(|st| fileio::OpenedLosses::of(st, &again));
+    // VectorCraft Stitch: the exporting document and its record, which the question uses once the
+    // export is done (another may be active by then), and the files it encoded, which Replace
+    // Anyway writes as they are.
+    let exporting = app.session.active().map(|st| st.uid);
+    let record = opened.clone();
+    let encoded: std::sync::Arc<std::sync::Mutex<Option<crate::embroidery::replace_opened::Encoded>>> = Default::default();
+    let keep = encoded.clone();
     // An SVG given a .svgz name is written compressed.
     let f = match fileio::format_for_name(&path) {
         Some(z) if f.id == "svg" && z.id == "svgz" => z,
@@ -83,10 +90,15 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             cancel::check().map_err(|e| e.to_string())?;
             let enc = fileio::encode_all(&doc, f.id, &params).map_err(|e| e.to_string())?;
             cancel::check().map_err(|e| e.to_string())?;
-            if let Some(opened) = &opened
-                && let Some((name, _)) = enc.named(&doc, &path).into_iter().find(|(n, _)| opened.lost_by(n))
-            {
-                return Ok(json!({ ASKS_ABOUT: name }));
+            if let Some(opened) = &opened {
+                let named = enc.named(&doc, &path);
+                if let Some(name) = named.iter().find(|(n, _)| opened.lost_by(n)).map(|(n, _)| n.clone()) {
+                    // A poisoned slot keeps nothing: the question then writes nothing.
+                    if let Ok(mut slot) = keep.lock() {
+                        *slot = Some(named.into_iter().map(|(n, b)| (n, b.into_owned())).collect());
+                    }
+                    return Ok(json!({ ASKS_ABOUT: name }));
+                }
             }
             let files = write_encoded(write, &doc, &path, &enc)?;
             let mut out = json!({ "path": files.first().unwrap_or(&path), "warnings": enc.warnings });
@@ -107,14 +119,24 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             return Ok(json!({ "cancelled": true }));
         }
         let r = r.inspect_err(|e| report_write_error(app, true, &failed, e))?;
-        // VectorCraft Stitch: nothing was written; the question asks about the opened file, unless
-        // another document is active by now (its Replace Anyway would export that one): said so.
+        // VectorCraft Stitch: nothing was written; the question asks about the opened file, with the
+        // exporting document's record, whichever is active now, and its Replace Anyway writes what
+        // the export encoded; when that document has closed, nothing is written, said so.
         if let Some(name) = r.get(ASKS_ABOUT).and_then(Value::as_str) {
-            return Ok(ask_before_losing_about(app, name, &failed, "file.exportAs", &asked_again).unwrap_or_else(|| {
+            let files = encoded.lock().ok().and_then(|mut f| f.take());
+            let open = exporting.filter(|uid| app.session.documents().iter().any(|d| d.uid == *uid));
+            let (Some(doc), Some(record), Some(files)) = (open, &record, files) else {
                 let file = fileio::file_name(name);
                 app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &file)]));
-                Value::Null
-            }));
+                return Ok(Value::Null);
+            };
+            let words = super::save::loss_words(record.losses(), name);
+            let mut params = asked_again.clone();
+            if let Some(o) = params.as_object_mut() {
+                o.insert("path".into(), json!(failed));
+            }
+            crate::embroidery::replace_opened::ask_encoded(app, words, name, doc, "file.exportAs", params, files);
+            return Ok(json!({ "pending": crate::embroidery::replace_opened::KIND }));
         }
         let what = match r["files"].as_array() {
             Some(files) => format!("{} files", files.len()),

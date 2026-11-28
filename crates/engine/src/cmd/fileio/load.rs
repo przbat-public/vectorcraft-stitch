@@ -998,6 +998,11 @@ impl OpenedLosses {
         Some(Self { source, losses: st.import_losses.clone() })
     }
 
+    /// What opening the file left out.
+    pub fn losses(&self) -> &[String] {
+        &self.losses
+    }
+
     /// Does writing `target` lose them: does it name that file?
     pub fn lost_by(&self, target: &str) -> bool {
         same_file(&self.source, target)

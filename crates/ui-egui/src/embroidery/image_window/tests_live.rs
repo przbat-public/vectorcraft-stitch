@@ -530,8 +530,8 @@ fn the_window_names_the_picture_a_live_object_holds() {
 }
 
 /// The question answers neither the second click of a double-click on the button that asked nor a
-/// key held from asking: only once the double-click time has passed with no mouse button, Enter or
-/// Space held. Cmd/Ctrl+Enter (Update's) while it shows doesn't turn Convert to Plain Objects'
+/// key held from asking: only once half a second has passed with no mouse button, Enter or Space
+/// held. Cmd/Ctrl+Enter (Update's) while it shows doesn't turn Convert to Plain Objects'
 /// question into Update's.
 #[test]
 fn the_question_answers_neither_a_double_click_nor_a_held_key() {
@@ -560,6 +560,26 @@ fn the_question_answers_neither_a_double_click_nor_a_held_key() {
     frame(&mut app, &ctx, time, vec![]);
     assert!(armed(&app), "armed once let go");
     assert_eq!(undo_steps(&app), steps, "nothing made");
+}
+
+/// The question waits half a second before its buttons answer, as the question before writing over
+/// the opened file does (the project owner's choice): not armed 0.4 s after it shows, with nothing
+/// held; armed after the half second.
+#[test]
+fn the_question_waits_half_a_second() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    let shown = time;
+    while time < shown + 0.4 {
+        time += 0.05;
+        frame(&mut app, &ctx, time, vec![]);
+    }
+    assert!(asking(&app) && !armed(&app), "not armed at 0.4 s");
+    time = shown + crate::embroidery::ANSWER_WAIT_SECS + 0.05;
+    frame(&mut app, &ctx, time, vec![]);
+    time += 0.05;
+    frame(&mut app, &ctx, time, vec![]);
+    assert!(armed(&app), "armed after the half second");
 }
 
 /// Agents keep a live object as they create: `ui.dialog.set {field: "keep", value: "live"}` (taken though the

@@ -174,6 +174,15 @@ pub fn canvas_controls(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     editing::show(app, ui, below);
 }
 
+/// How long a question that replaces work waits before its buttons answer, seconds: the question
+/// before writing over the opened file and the image window's Live bar question (the project
+/// owner's choice, 2026-11-28), so that the second click of a double-click, or a key pressed twice,
+/// can't answer it. Half a second: Windows' default double-click time, 500 ms
+/// (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setdoubleclicktime),
+/// and about how long Chromium ignores input after a sensitive prompt shows
+/// (https://chromium.googlesource.com/chromium/src/+/HEAD/docs/security/security-considerations-for-browser-ui.md).
+pub(crate) const ANSWER_WAIT_SECS: f64 = 0.5;
+
 /// The fork's work at the frame's end: a click on the status bar's counters acted on, what the frame
 /// asked of the stitch preview planned, and the keyboard given back once the question before writing
 /// over the opened file has closed.

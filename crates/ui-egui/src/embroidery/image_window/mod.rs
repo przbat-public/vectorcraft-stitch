@@ -164,9 +164,9 @@ pub(crate) struct Question {
     pub(crate) making: Making,
     /// When it showed (the frame's clock, seconds).
     pub(crate) shown: f64,
-    /// Whether its buttons answer yet: only once the double-click time has passed with no mouse
-    /// button, Enter or Space held (what presses a button), so that neither the second click of a
-    /// double-click on Create nor a held Enter answers it.
+    /// Whether its buttons answer yet: only once half a second (`ANSWER_WAIT_SECS`) has passed
+    /// with no mouse button, Enter or Space held (what presses a button), so that neither the second
+    /// click of a double-click on Create nor a held Enter answers it.
     pub(crate) armed: bool,
     /// It has just shown: its safe answer, Don't Replace, takes the keyboard.
     pub(crate) focus: bool,

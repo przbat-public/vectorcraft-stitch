@@ -204,8 +204,9 @@ asked („Pytać osobę (polecam)”, 2026-11-28), and to do the working file be
   left out, what VectorCraft can't read yet, or that VectorCraft can't write the file again as it
   is). It has no default button, as people must read it: no Enter answers it, the one that closed a
   save panel or a new one, not even on a button that has the keyboard; and its buttons answer only
-  once it is armed, as the Live bar's question is (the double-click time passed since it showed,
-  with no mouse button, Enter or Space held). Its buttons say what they do: Replace Anyway, in the
+  once it is armed, as the Live bar's question is (half a second passed since it showed, with no
+  mouse button, Enter or Space held: Windows' default double-click time, and about how long
+  Chromium ignores input after a sensitive prompt shows; the project owner's choice of 2026-11-28). Its buttons say what they do: Replace Anyway, in the
   destructive colour, writes the file with `acknowledgeLoss: true`; Save As… writes the route's
   output, with the same options, under a name a save panel picks; Cancel and Escape write nothing,
   which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save for
@@ -4127,7 +4128,8 @@ Settings… over it.
   as the buttons' description; Don't Replace, the safe answer, is the coral one, in the coral
   button's place and at least as wide, and takes the keyboard, Escape answers it, as the question
   holds egui's popup, and the keyboard goes back to the button that asked; neither answers before
-  the double-click time has passed with no mouse button, Enter or Space held, so that a double-click
+  half a second has passed with no mouse button, Enter or Space held (since 2026-11-28; the
+  double-click time before), so that a double-click
   on the coral button or a held Enter replaces nothing), the project owner's choice of 2026-11-16.
   Agents keep one with `ui.dialog.set {field: "keep", value: "live"}` and `ui.dialog.confirm`, which never asks
   (they read `edited` in a dry run), and make plain objects of one with `keep: "plain"`.

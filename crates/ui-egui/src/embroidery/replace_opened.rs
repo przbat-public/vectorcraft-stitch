@@ -225,17 +225,17 @@ fn nothing_written(app: &mut VectorcraftApp, path: &str) {
 }
 
 /// Do the question's buttons answer in this frame? As the Live bar's question
-/// (`image_window::live_bar`): once the double-click time has passed since it first showed with no
-/// mouse button, Enter or Space held (what presses a button), as of the frame before. So the second
-/// click of a double-click, a key pressed twice or a click meant for the dialog before it answers
-/// nothing. Escape isn't held back: the shortcuts close any dialog at once.
+/// (`image_window::live_bar`): once half a second (`super::ANSWER_WAIT_SECS`) has passed since it
+/// first showed with no mouse button, Enter or Space held (what presses a button), as of the frame
+/// before. So the second click of a double-click, a key pressed twice or a click meant for the
+/// dialog before it answers nothing. Escape isn't held back: the shortcuts close any dialog at once.
 fn armed(ui: &egui::Ui, q: &mut Pending) -> bool {
     let now = ui.input(|i| i.time);
     let shown = *q.shown.get_or_insert(now);
     let was = q.armed;
     if !was {
         let held = ui.input(|i| i.pointer.any_down() || i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Space));
-        let wait = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+        let wait = super::ANSWER_WAIT_SECS;
         if now - shown >= wait && !held {
             q.armed = true;
         } else {

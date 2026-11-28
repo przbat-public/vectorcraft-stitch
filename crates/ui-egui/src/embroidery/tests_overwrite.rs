@@ -456,6 +456,8 @@ fn enter_never_answers_the_question() {
 const SCREEN: egui::Vec2 = egui::vec2(1600.0, 900.0);
 /// A frame's length in the frame tests, seconds (a 60 Hz screen's).
 const FRAME: f64 = 1.0 / 60.0;
+/// A moment before the questions' half-second wait is over, seconds.
+const BEFORE_HALF_SECOND: f64 = 0.4;
 
 /// A context for whole frames of the app, its accessibility tree on.
 fn frame_context() -> egui::Context {
@@ -544,9 +546,9 @@ impl Frames {
         self.next(app, vec![]);
     }
 
-    /// The double-click time: how long the question waits before its buttons answer.
-    fn double_click(&self) -> f64 {
-        self.ctx.options(|o| o.input_options.max_double_click_delay)
+    /// How long the question waits before its buttons answer.
+    fn wait(&self) -> f64 {
+        super::ANSWER_WAIT_SECS
     }
 }
 
@@ -556,10 +558,10 @@ fn click(f: &mut Frames, app: &mut VectorcraftApp, at: egui::Pos2) {
     f.next(app, mouse(at, false));
 }
 
-/// The question's buttons answer only once it is armed, as the Live bar's question is: within the
-/// double-click time of the question showing (egui sizes a new window in its first frame), a click on
-/// Replace Anyway, Enter, and Space on Replace Anyway with the keyboard answer nothing; once that time
-/// has passed with nothing held, a click on it writes the file. Escape closes the question at once.
+/// The question's buttons answer only once it is armed, as the Live bar's question is: within half a
+/// second of the question showing (egui sizes a new window in its first frame), a click on Replace
+/// Anyway, Enter, and Space on Replace Anyway with the keyboard answer nothing; once that time has
+/// passed with nothing held, a click on it writes the file. Escape closes the question at once.
 #[test]
 fn a_click_or_key_as_the_question_shows_answers_nothing() {
     let d = dir("armed");
@@ -583,8 +585,8 @@ fn a_click_or_key_as_the_question_shows_answers_nothing() {
     f.next(&mut app, vec![key(egui::Key::Space, true)]);
     f.next(&mut app, vec![key(egui::Key::Space, false)]);
     assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "nor Enter, nor Space on Replace Anyway");
-    assert!(f.time < f.double_click(), "all within the double-click time: {}", f.time);
-    let wait = f.double_click();
+    assert!(f.time < f.wait(), "all within the wait: {}", f.time);
+    let wait = f.wait();
     f.after(&mut app, wait);
     click(&mut f, &mut app, ok_at);
     crate::background::wait_all(&mut app);
@@ -752,7 +754,7 @@ fn the_question_s_buttons_say_what_they_do() {
     let other = path_in(&d, "other.pdf");
     let picked = other.clone();
     app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
-    let wait = f.double_click();
+    let wait = f.wait();
     f.after(&mut app, wait);
     click(&mut f, &mut app, middle(button(&nodes, SAVE_AS).1));
     assert_ne!(kind(&app), Some(LOSS_QUESTION), "Save As… answers");
@@ -810,7 +812,7 @@ fn the_keyboard_stays_in_the_question() {
     assert!(stops.iter().all(|s| s.is_some_and(|s| buttons.contains(&s))), "only the question's buttons: {stops:?}");
     assert!(buttons.iter().all(|b| stops.contains(&Some(*b))), "each of them: {stops:?}");
     f.next(&mut app, vec![focus(buttons[2])]);
-    let wait = f.double_click();
+    let wait = f.wait();
     f.after(&mut app, wait);
     f.next(&mut app, vec![key(egui::Key::Space, true)]);
     f.next(&mut app, vec![key(egui::Key::Space, false)]);
@@ -853,7 +855,7 @@ fn the_dialog_brought_back_gets_the_keyboard() {
         assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
         f.next(&mut app, vec![]);
         let nodes = f.next(&mut app, vec![]);
-        let wait = f.double_click();
+        let wait = f.wait();
         f.after(&mut app, wait);
         if escape {
             f.next(&mut app, vec![key(egui::Key::Escape, true)]);
@@ -871,6 +873,28 @@ fn the_dialog_brought_back_gets_the_keyboard() {
         let field = nodes.iter().find(|(id, n)| n.role() == Role::TextInput && inside.contains(id)).map(|(id, _)| *id);
         assert!(field.is_some() && focused(&f) == field, "Escape {escape}: its field has the keyboard: {:?} {field:?}", focused(&f));
     }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The question waits half a second before its buttons answer (the project owner's choice): a
+/// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
+#[test]
+fn the_question_waits_half_a_second() {
+    let d = dir("half-second");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let shown = f.time;
+    let at = middle(button(&f.next(&mut app, vec![]), REPLACE_ANYWAY).1);
+    f.after(&mut app, BEFORE_HALF_SECOND - (f.time - shown));
+    click(&mut f, &mut app, at);
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "0.4 s: nothing");
+    f.after(&mut app, f.wait());
+    click(&mut f, &mut app, at);
+    crate::background::wait_all(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC), "after the half second, a click writes");
     std::fs::remove_dir_all(d).ok();
 }
 
@@ -1470,7 +1494,7 @@ fn an_agents_input_on_the_question_is_refused() {
     assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
     f.next(&mut app, vec![]);
     let nodes = f.next(&mut app, vec![]);
-    let wait = f.double_click();
+    let wait = f.wait();
     f.after(&mut app, wait);
     for label in [REPLACE_ANYWAY, SAVE_AS] {
         let (id, node) = button(&nodes, label);

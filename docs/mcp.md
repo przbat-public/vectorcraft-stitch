@@ -8470,9 +8470,12 @@ and `document.open` reads such a file back as art, one group per thread (as it d
 refused, and an export written over the file an opened one came from is refused until `acknowledgeLoss: true` is
 passed, as VectorCraft can't write that file again as it is (`document.export`, `document.exportEps`,
 `document.exportDxf`, `document.exportPdf`, `document.exportSelection`, `document.exportForOffice`,
-`document.exportForWeb` and `file.print` given a path, with or without the app, whose own routes for them refuse
-too; `document.exportForScreens`, `assets.export` and the exports of other kinds of file check nowhere:
-[embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings
+`document.exportForWeb` and `file.print` given a path, with or without the app; in the app an agent's
+`file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice`, and the OK of the
+Save PDF, Save for Office, Text Export, Print and Save for Web dialogs, are refused the same way, while Export As's
+routes, `file.exportAs`, `app.export` and the `export` tool with the app attached, ask the person, as Save As does;
+`document.exportForScreens` and `assets.export` don't check yet (the next PR), nor do the exports of other kinds of
+file: [embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings
 saying that the file ends early, and one cut earlier is refused). A value outside an option's range (each
 description gives it) is refused, not clamped, and the read commands below echo the options they planned with under
 `options`. A design that would need too many stitches, one a format can't hold (more colours than it numbers, a size

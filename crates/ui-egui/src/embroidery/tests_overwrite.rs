@@ -1,11 +1,12 @@
 //! Writing a command's output over the file the document was opened from (VectorCraft Stitch).
-//! The interface's routes that write the bytes themselves (Export Selection, Save as PDF and the
-//! Save PDF dialog Export As › PDF with Use Artboards opens, Save for Office Documents, Export As ›
-//! Text and Print to a file), and Save for Web, whose files the engine writes, ask first, as Save
-//! As and Export As do, when writing over that file loses something: an opened HUS, which
-//! VectorCraft doesn't write, or a PES whose opening left its own section out. The file is left as
-//! it was until OK, which writes it. Over the control channel they are refused in the engine's own
-//! words, as `document.export` is there, unless the request says `acknowledgeLoss: true`.
+//! The interface's routes that write the bytes themselves (Export Selection; Save as PDF and the
+//! Save PDF dialog, which Export As › PDF with Use Artboards also opens; Save for Office Documents;
+//! Export As › Text; Print to a file and the Print dialog), and Save for Web, whose files the
+//! engine writes, ask first, as Save As and Export As do, when writing over that file loses
+//! something: an opened HUS, which VectorCraft doesn't write, or a PES whose opening left its own
+//! section out. The file is left as it was until OK, which writes it; a question that follows a save
+//! panel waits for an Enter of its own. Over the control channel they are refused in the engine's
+//! own words, as `document.export` is there, unless the request says `acknowledgeLoss: true`.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -181,9 +182,10 @@ fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap()
 }
 
-/// Export Selection given the opened file's path (as the Command Palette, a shortcut or an action
-/// gives it) asks first, naming what writing over the file loses, leaves the file as it was, and
-/// OK writes what the command makes; another file is written at once.
+/// Export Selection given the opened file's path (a request's path; the Command Palette and a
+/// shortcut pick it in the save panel, the next test's case) asks first, naming what writing over
+/// the file loses, leaves the file as it was, and OK writes what the command makes; another file is
+/// written at once.
 #[test]
 fn export_selection_over_the_opened_file_asks_first() {
     let d = dir("selection");

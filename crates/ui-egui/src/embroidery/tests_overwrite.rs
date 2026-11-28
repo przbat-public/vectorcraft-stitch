@@ -834,6 +834,46 @@ fn under(nodes: &[(NodeId, Node)], top: NodeId) -> Vec<NodeId> {
     found
 }
 
+/// A dialog the question brings back gets its first field's keyboard, once the question's modal
+/// layer has gone, after Cancel and after Escape; the keyboard isn't given to what had it before the
+/// question while that dialog is open.
+#[test]
+fn the_dialog_brought_back_gets_the_keyboard() {
+    let d = dir("focus-back-dialog");
+    for escape in [false, true] {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        // A form of one text field (the shared frame's fallback), its field not focused, as a mouse
+        // OK leaves it.
+        app.ui.dialog = Some(Dialog::new("someForm", json!({"name": "x"})));
+        f.next(&mut app, vec![]);
+        f.next(&mut app, vec![]);
+        f.ctx.memory_mut(|m| m.stop_text_input());
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        let nodes = f.next(&mut app, vec![]);
+        let wait = f.double_click();
+        f.after(&mut app, wait);
+        if escape {
+            f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+        } else {
+            click(&mut f, &mut app, middle(button(&nodes, "Cancel").1));
+        }
+        let mut nodes = vec![];
+        for _ in 0..3 {
+            nodes = f.next(&mut app, vec![]);
+        }
+        assert_eq!(kind(&app), Some("someForm"), "Escape {escape}: the form back");
+        // The form's window (the shared frame's fallback heading) and the text field in it.
+        let form = nodes.iter().find(|(_, n)| n.role() == Role::Window && n.label() == Some("Dialog")).map(|(id, _)| *id);
+        let inside = form.map(|w| under(&nodes, w)).unwrap_or_default();
+        let field = nodes.iter().find(|(id, n)| n.role() == Role::TextInput && inside.contains(id)).map(|(id, _)| *id);
+        assert!(field.is_some() && focused(&f) == field, "Escape {escape}: its field has the keyboard: {:?} {field:?}", focused(&f));
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Screen readers hear the question as an alert dialog: its window's node has that role, is modal,
 /// is labelled by its heading and described by what writing over the file loses; the button that
 /// has the keyboard is inside it, and its buttons are named by what they do.

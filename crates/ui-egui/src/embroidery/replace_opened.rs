@@ -290,9 +290,10 @@ fn focus_back_id() -> egui::Id {
 }
 
 /// Each frame, after the dialogs: once the question has closed, the keyboard goes back to the
-/// control that had it when the question showed (a dialog shown again in its place gives it to its
-/// first field next, as dialogs do when they open). Not while the question's window is still egui's
-/// modal layer, as it is for a frame after it closes: the controls behind it drop the keyboard then.
+/// control that had it when the question showed, when no dialog is open (one shown again in its
+/// place gives it to its own first field, once egui's modal layer has gone). Not while the
+/// question's window is still egui's modal layer, as it is for a frame after it closes: the controls
+/// behind it drop the keyboard then.
 pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     close_with_its_document(app);
     show_waiting(app);
@@ -304,7 +305,10 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
         return;
     }
     ctx.data_mut(|m| m.remove::<(Option<egui::Id>, egui::LayerId)>(focus_back_id()));
-    if let Some(back) = back {
+    // A dialog shown in the question's place gives the keyboard to its own first field.
+    if let Some(back) = back
+        && app.ui.dialog.is_none()
+    {
         ctx.memory_mut(|m| m.request_focus(back));
     }
 }
@@ -334,8 +338,12 @@ fn keep_keyboard(ui: &egui::Ui, q: &mut Pending) -> bool {
         return false;
     }
     q.focused = true;
-    let before = ui.ctx().memory(|m| m.focused());
-    ui.ctx().data_mut(|m| m.insert_temp(focus_back_id(), (before, ui.layer_id())));
+    // A question asked again before the keyboard went back keeps what had it before the first.
+    let kept = ui.ctx().data_mut(|m| m.get_temp::<(Option<egui::Id>, egui::LayerId)>(focus_back_id())).is_some();
+    if !kept {
+        let before = ui.ctx().memory(|m| m.focused());
+        ui.ctx().data_mut(|m| m.insert_temp(focus_back_id(), (before, ui.layer_id())));
+    }
     true
 }
 

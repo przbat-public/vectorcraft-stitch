@@ -458,6 +458,11 @@ const SCREEN: egui::Vec2 = egui::vec2(1600.0, 900.0);
 const FRAME: f64 = 1.0 / 60.0;
 /// A moment before the questions' half-second wait is over, seconds.
 const BEFORE_HALF_SECOND: f64 = 0.4;
+/// Notes enough for the question's list to scroll (it shows about five).
+const LONG_LIST: usize = 30;
+/// The most the question is tall with a list that scrolls, points: its heading, the lines over and
+/// under the list, the list's most (96 points), the buttons and the window's margins (an estimate).
+const QUESTION_MOST_HEIGHT: f64 = 320.0;
 
 /// A context for whole frames of the app, its accessibility tree on.
 fn frame_context() -> egui::Context {
@@ -549,6 +554,28 @@ impl Frames {
     /// How long the question waits before its buttons answer.
     fn wait(&self) -> f64 {
         super::ANSWER_WAIT_SECS
+    }
+
+    /// The next frame, as [`Frames::next`] with nothing pressed → the shapes it painted, each group
+    /// of shapes taken apart.
+    fn painted(&mut self, app: &mut VectorcraftApp) -> Vec<egui::Shape> {
+        self.time += FRAME;
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
+        let mut raw = egui::RawInput { time: Some(self.time), screen_rect: Some(screen), ..Default::default() };
+        app.raw_input_hook(&self.ctx, &mut raw);
+        let mut out = self.ctx.run_ui(raw, |ui| {
+            app.logic(ui.ctx());
+            app.ui(ui);
+        });
+        out.textures_delta.clear();
+        let (mut shapes, mut todo) = (vec![], out.shapes.into_iter().map(|c| c.shape).collect::<Vec<_>>());
+        while let Some(shape) = todo.pop() {
+            match shape {
+                egui::Shape::Vec(group) => todo.extend(group),
+                shape => shapes.push(shape),
+            }
+        }
+        shapes
     }
 }
 
@@ -1548,12 +1575,302 @@ fn the_person_who_picked_the_file_is_asked() {
         shown.send(answer).ok()?;
         Some(picked)
     }));
-    request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": no_path()}));
+    // The agent is answered at once, as a panel shown off the window's thread can't answer yet: its
+    // request ends as cancelled, and the person's pick is asked about when it comes.
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": no_path()}));
+    assert_eq!((r["ok"].clone(), r["error"].clone()), (json!(false), json!("cancelled")), "{r}");
     assert_eq!(read(&path), AS_OPENED, "nothing written while the panel shows");
     panels.try_recv().expect("the save panel shown").send(vec![path.clone()]).unwrap();
     crate::picks::poll(&mut app, &egui::Context::default());
     assert_eq!(kind(&app), Some(LOSS_QUESTION), "the person asked once the panel answers");
     assert_eq!(read(&path), AS_OPENED, "nothing written yet");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Over the control channel, Save for Web with no path, whose save panel the person answered with
+/// the opened file, asks the person: an agent's OK on the question is refused, and the person's
+/// writes the image.
+#[test]
+fn save_for_web_whose_panel_the_person_answered_asks_the_person() {
+    let d = dir("web-picked");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.png");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveForWeb", "params": {"format": "png24"}}));
+    assert!(r["ok"] == true && r["result"]["pending"] == LOSS_QUESTION, "the person asked: {r}");
+    assert_eq!(read(&path), AS_OPENED, "nothing written yet");
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains(ONLY_THE_PERSON)), "{r}");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PNG_SIGNATURE), "the person's answer writes the image");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Over the control channel, Export As and Save As given the opened file's path ask the person, as
+/// upstream's Save As does, and the agent's OK on the question is refused.
+#[test]
+fn export_as_and_save_as_over_the_control_channel_ask_the_person() {
+    let d = dir("control-ask");
+    for (command, name, format) in [("file.exportAs", "opened.svg", Some("svg")), ("file.saveAs", "opened.vectorcraft", None)] {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, name);
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let mut params = json!({"path": path});
+        if let Some(format) = format {
+            params["format"] = json!(format);
+        }
+        let r = request(&mut app, &tx, "engine.execute", json!({"command": command, "params": params}));
+        assert!(r["ok"] == true && r["result"]["pending"] == LOSS_QUESTION, "{command}: the person asked: {r}");
+        assert_eq!(read(&path), AS_OPENED, "{command}: nothing written");
+        let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+        assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains(ONLY_THE_PERSON)), "{command}: {r}");
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "{command}: the question stays");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save of a PDF opened at one of its pages, the person picking the PDF itself in the save panel,
+/// asks one question, the loss's, about the pages not opened (no question about replacing a file
+/// first); nothing is written until the person answers Replace Anyway.
+#[test]
+fn a_save_of_a_pdf_opened_at_a_page_asks_one_question() {
+    let d = dir("save-page");
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = path_in(&d, "three.pdf");
+    app.session.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = read(&pdf);
+    app.session.execute("document.open", &json!({"path": pdf, "pages": "1"})).unwrap();
+    app.sync_views();
+    let picked = pdf.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+    let r = app.run("file.save", json!({})).unwrap();
+    assert_eq!(r["pending"], LOSS_QUESTION, "one question, the loss's: {r}");
+    let losses = super::replace_opened::pending(&app).map(|q| q.words.losses.clone()).unwrap_or_default();
+    assert_eq!(losses, [vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE]);
+    assert_eq!(read(&pdf), bytes, "nothing written yet");
+    ok(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_ne!(read(&pdf), bytes, "Replace Anyway writes");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Once the question is armed, Enter on a button that has the keyboard presses nothing (egui presses
+/// a focused button on Enter as on Space, and the question takes Enter out first): not Replace
+/// Anyway, Save As… or Cancel. A click on Replace Anyway then writes.
+#[test]
+fn enter_on_a_focused_button_presses_nothing() {
+    let d = dir("enter-focused");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    for label in [REPLACE_ANYWAY, SAVE_AS, "Cancel"] {
+        f.next(&mut app, vec![focus(button(&nodes, label).0)]);
+        f.next(&mut app, vec![key(egui::Key::Enter, true)]);
+        f.next(&mut app, vec![key(egui::Key::Enter, false)]);
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "Enter on {label}");
+    }
+    click(&mut f, &mut app, middle(button(&nodes, REPLACE_ANYWAY).1));
+    crate::background::wait_all(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC), "a click writes");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Input held across the question's wait doesn't arm it: a mouse press on Replace Anyway begun within
+/// the wait and let go after it, and Space held on it from within the wait (its repeats coming in),
+/// answer nothing. A fresh click then writes.
+#[test]
+fn input_held_across_the_wait_answers_nothing() {
+    let d = dir("held");
+    for space in [false, true] {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        let nodes = f.next(&mut app, vec![]);
+        let (id, node) = button(&nodes, REPLACE_ANYWAY);
+        let at = middle(node);
+        let wait = f.wait();
+        if space {
+            f.next(&mut app, vec![focus(id)]);
+            f.next(&mut app, vec![key(egui::Key::Space, true)]);
+            f.after(&mut app, wait);
+            let repeat = egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: true, modifiers: Default::default() };
+            f.next(&mut app, vec![repeat]);
+            f.next(&mut app, vec![key(egui::Key::Space, false)]);
+        } else {
+            f.next(&mut app, mouse(at, true));
+            f.after(&mut app, wait);
+            f.next(&mut app, mouse(at, false));
+        }
+        let held = if space { "Space" } else { "the mouse" };
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "{held} held across the wait");
+        f.next(&mut app, vec![]);
+        click(&mut f, &mut app, at);
+        crate::background::wait_all(&mut app);
+        assert!(read(&path).starts_with(PDF_MAGIC), "{held}: a fresh click writes");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The keyboard goes back to the control that had it however the question closes: by Escape, by
+/// Replace Anyway, or by an agent's `ui.dialog.cancel`.
+#[test]
+fn the_keyboard_goes_back_however_the_question_closes() {
+    let d = dir("focus-back");
+    for close in ["Escape", "Replace Anyway", "ui.dialog.cancel"] {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        let nodes = f.next(&mut app, vec![]);
+        let (control, _) = nodes.iter().find(|(_, n)| n.role() == Role::Button).expect("a button in the app");
+        let control = *control;
+        f.next(&mut app, vec![focus(control)]);
+        f.next(&mut app, vec![]);
+        assert_eq!(focused(&f), Some(control));
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        let nodes = f.next(&mut app, vec![]);
+        let wait = f.wait();
+        f.after(&mut app, wait);
+        match close {
+            "Escape" => {
+                f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+            }
+            "Replace Anyway" => {
+                click(&mut f, &mut app, middle(button(&nodes, REPLACE_ANYWAY).1));
+                crate::background::wait_all(&mut app);
+            }
+            _ => assert_eq!(request(&mut app, &tx, "ui.dialog.cancel", json!({}))["ok"], true),
+        }
+        assert_ne!(kind(&app), Some(LOSS_QUESTION), "{close}: closed");
+        f.next(&mut app, vec![]);
+        f.next(&mut app, vec![]);
+        assert_eq!(focused(&f), Some(control), "{close}: the keyboard back where it was");
+        std::fs::write(&path, AS_OPENED).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The list of what is lost scrolls when long, so that the question stays a bounded height: with
+/// thirty notes, the dialog is no taller than its other lines, the list's most and its buttons take,
+/// and the last note lies below the line under the list, out of view until the list is scrolled.
+#[test]
+fn the_list_of_losses_scrolls_when_long() {
+    let d = dir("long-list");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let notes: Vec<String> = (1..=LONG_LIST).map(|i| format!("note {i}")).collect();
+    app.session.doc_mut().unwrap().import_losses = notes;
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let (_, dialog) = nodes.iter().find(|(_, n)| n.role() == Role::AlertDialog).expect("an alert dialog");
+    let tall = dialog.bounds().map_or(0.0, |b| b.y1 - b.y0);
+    assert!(tall < QUESTION_MOST_HEIGHT, "{tall} points tall");
+    let label = |words: &str| {
+        let found = nodes.iter().find(|(_, n)| n.role() == Role::Label && n.value().is_some_and(|v| v.ends_with(words)));
+        found.and_then(|(_, n)| n.bounds()).unwrap_or_else(|| panic!("a label “{words}”"))
+    };
+    let (last, under) = (label(&format!("note {LONG_LIST}")), label("Save As… keeps the file as it is."));
+    assert!(last.y0 > under.y0, "the last note out of view: {} under the line at {}", last.y0, under.y0);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The line over the list says what the notes are: what VectorCraft can't write again (an opened SEW
+/// or HUS), what VectorCraft can't read yet (upstream's notes), or what opening it left out (a file
+/// opened in part); the line under the list says that Save As… keeps the file.
+#[test]
+fn the_lines_round_the_list_say_what_it_is() {
+    let d = dir("intro");
+    let cases = [
+        (EMBROIDERY_NOT_WRITTEN_NOTE, "VectorCraft can't write this file again as it is:"),
+        (HIDDEN_TYPE, "Opening it left out what VectorCraft can't read yet:"),
+        (vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE, "Opening it left out:"),
+    ];
+    for (note, intro) in cases {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        app.session.doc_mut().unwrap().import_losses = vec![note.to_string()];
+        let mut f = Frames::new(&mut app);
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        let nodes = f.next(&mut app, vec![]);
+        let shown: Vec<&str> = nodes.iter().filter(|(_, n)| n.role() == Role::Label).filter_map(|(_, n)| n.value()).collect();
+        assert!(shown.contains(&intro), "{note}: “{intro}” over the list: {shown:?}");
+        assert!(shown.contains(&"Save As… keeps the file as it is."), "{note}: the line under it: {shown:?}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The detail, which screen readers hear as the question's description, quotes every note, five
+/// here, with no "and how many more".
+#[test]
+fn the_detail_quotes_every_loss() {
+    let d = dir("detail");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    app.session.doc_mut().unwrap().import_losses = FIVE_NOTES.iter().map(|n| n.to_string()).collect();
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let (_, dialog) = nodes.iter().find(|(_, n)| n.role() == Role::AlertDialog).expect("an alert dialog");
+    let described = dialog.description().unwrap_or_default();
+    for note in FIVE_NOTES {
+        assert!(described.contains(&format!("“{note}”")), "{note} quoted: {described}");
+    }
+    assert!(!described.contains("more"), "no “more”: {described}");
+    assert_eq!(described, question(&app), "the detail");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// As painted: Replace Anyway in its destructive fill with white words, the question's lines in the
+/// interface's text colour, and the button with the keyboard (Cancel, as it shows) ringed in the
+/// accent colour.
+#[test]
+fn the_question_is_painted_as_designed() {
+    let d = dir("painted");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    // Once the window has faded in.
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    let shapes = f.painted(&mut app);
+    let t = crate::theme::Tokens::get(&f.ctx);
+    let rect_of = |label: &str| {
+        let b = button(&nodes, label).1.bounds().expect("bounds");
+        egui::Rect::from_min_max(egui::pos2(b.x0 as f32, b.y0 as f32), egui::pos2(b.x1 as f32, b.y1 as f32))
+    };
+    let text = |words: &str| {
+        let found = shapes.iter().find_map(|s| match s {
+            egui::Shape::Text(x) if x.galley.text() == words => Some(x.galley.job.sections.iter().map(|s| s.format.color).collect::<Vec<_>>()),
+            _ => None,
+        });
+        found.unwrap_or_else(|| panic!("“{words}” painted"))
+    };
+    let (replace, cancel) = (rect_of(REPLACE_ANYWAY), rect_of("Cancel"));
+    let fill = super::replace_opened::destructive_fill(&t, false);
+    assert!(shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.fill == fill && r.rect.contains(replace.center()))), "the destructive fill");
+    assert!(text(REPLACE_ANYWAY).iter().all(|c| *c == egui::Color32::WHITE), "white words on it");
+    for line in ["Opening it left out what VectorCraft can't read yet:", "Save As… keeps the file as it is."] {
+        assert!(text(line).iter().all(|c| *c == t.text), "“{line}” in the text colour");
+    }
+    let ringed = shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.stroke.color == t.accent && r.rect.contains_rect(cancel)));
+    assert!(ringed, "Cancel ringed in the accent colour");
     std::fs::remove_dir_all(d).ok();
 }
 
@@ -1719,6 +2036,8 @@ fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
         ("file.print", json!({})),
         ("file.saveForWeb", json!({"format": "png24"})),
         ("document.exportForWeb", json!({"format": "png24"})),
+        // What MCP's export tool sends with the app attached.
+        ("document.export", json!({"format": "pdf"})),
     ];
     for (command, mut params) in routes {
         params["path"] = json!(path);

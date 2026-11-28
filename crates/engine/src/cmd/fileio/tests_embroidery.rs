@@ -1736,6 +1736,119 @@ fn the_notes_of_a_file_opened_in_part_say_only_what_it_left_out() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Opening a PDF in part, or a `.ai` another app wrote, answers as before: the reply's warnings are
+/// those of the whole file, and the notes of what it left out go to the losses alone.
+#[test]
+fn opening_in_part_answers_with_the_same_warnings() {
+    let d = std::env::temp_dir().join(format!("vc-in-part-warnings-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, ai) = (at("three.pdf"), at("other-app.ai"));
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": ai, "format": "pdf", "preserveEditing": false})).unwrap();
+    let whole = s.execute("document.open", &json!({"path": pdf})).unwrap();
+    let part = s.execute("document.open", &json!({"path": pdf, "pages": "2"})).unwrap();
+    assert_eq!(part["warnings"], whole["warnings"], "the same warnings");
+    assert_eq!(s.doc().unwrap().import_losses, [PAGES_NOT_OPENED_NOTE], "the note in the losses");
+    let other = s.execute("document.open", &json!({"path": ai})).unwrap();
+    let said = |r: &Value| OPENED_IN_PART_NOTES.iter().any(|n| r["warnings"].as_array().is_some_and(|w| w.contains(&json!(n))));
+    assert!(!said(&part) && !said(&other), "no note in the replies: {part} {other}");
+    assert_eq!(s.doc().unwrap().import_losses, [OTHER_APP_AI_NOTE]);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// What reading a PDF in part leaves out, a note for each, in order: nothing by default; the
+/// password protection only for an encrypted file; the VectorCraft document when it isn't read; a
+/// range only when it leaves a page out; all five at once in their order.
+#[test]
+fn what_reading_in_part_leaves_out_is_noted_in_order() {
+    let none: [&str; 0] = [];
+    assert_eq!(LoadOptions::default().left_out(true, false), none);
+    let password = LoadOptions { password: Some("x".into()), ..Default::default() };
+    assert_eq!(password.left_out(true, true), [PASSWORD_NOTE]);
+    assert_eq!(password.left_out(true, false), none, "a file that isn't encrypted");
+    let native = LoadOptions { native: false, ..Default::default() };
+    assert_eq!(native.left_out(true, false), [NATIVE_LEFT_OUT_NOTE]);
+    let pages = LoadOptions { pages: Some("1-3".into()), ..Default::default() };
+    assert_eq!(pages.left_out(true, false), none, "a range naming every page");
+    let all = LoadOptions {
+        pages: Some("2".into()),
+        crop: vectorcraft_pdf::CropTo::Media,
+        password: Some("x".into()),
+        layers: false,
+        native: false,
+        ..Default::default()
+    };
+    let order = [PAGES_NOT_OPENED_NOTE, OUTSIDE_THE_BOX_NOTE, PASSWORD_NOTE, LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE];
+    assert_eq!(all.left_out(false, true), order);
+}
+
+/// A `.ai` whose editor's private data wasn't read (its note that the art outside its artboards is
+/// missing) gets no second note that another app wrote it: its own says what is lost.
+#[test]
+fn an_ai_with_its_off_artboard_note_gets_no_second_note() {
+    let d = std::env::temp_dir().join(format!("vc-off-artboard-ai-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("damaged.ai").to_string_lossy().into_owned();
+    std::fs::write(&path, vectorcraft_testkit::ai::ai(b"%AI12_CompressedData not zlib", vectorcraft_testkit::ai::page_pdf())).unwrap();
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": path})).unwrap();
+    let r = s.execute("document.overwriteLosses", &json!({"path": path})).unwrap();
+    let losses = r["losses"].as_array().cloned().unwrap_or_default();
+    assert_eq!(losses.iter().filter(|n| *n == vectorcraft_pdf::OFF_ARTBOARD_NOTE).count(), 1, "{r}");
+    assert!(!losses.contains(&json!(OTHER_APP_AI_NOTE)), "{r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save given the path of a PDF opened at one of its pages is refused, naming the pages not opened,
+/// and the file is as it was.
+#[test]
+fn a_save_over_a_pdf_opened_at_a_page_is_refused() {
+    let d = std::env::temp_dir().join(format!("vc-save-page-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let pdf = d.join("three.pdf").to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    s.execute("document.open", &json!({"path": pdf, "pages": "1"})).unwrap();
+    let e = s.execute("document.save", &json!({"path": pdf})).unwrap_err().to_string();
+    assert!(e.contains(PAGES_NOT_OPENED_NOTE) && e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(&pdf).unwrap(), bytes, "nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// `document.overwriteLosses` says a document opened whole, or new, loses nothing and was opened from
+/// no such file (`openedFrom` null), and sees the opened file through a link to it.
+#[test]
+fn overwrite_losses_of_a_whole_file_and_through_a_link() {
+    let d = std::env::temp_dir().join(format!("vc-losses-link-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = at("whole.pdf");
+    let nothing = json!({"loses": false, "losses": [], "openedFrom": null});
+    assert_eq!(s.execute("document.overwriteLosses", &json!({"path": pdf})).unwrap(), nothing, "a new document");
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.open", &json!({"path": pdf})).unwrap();
+    assert_eq!(s.execute("document.overwriteLosses", &json!({"path": pdf})).unwrap(), nothing, "opened whole");
+    s.execute("document.open", &json!({"path": pdf, "layers": false})).unwrap();
+    let link = at("link.pdf");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&pdf, &link).unwrap();
+        let r = s.execute("document.overwriteLosses", &json!({"path": link})).unwrap();
+        assert!(r["loses"] == true && r["openedFrom"] == json!(pdf), "through a link: {r}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A session with two artboards, Front and Back, a rectangle on each, marked as opened from the file
 /// at `opened` (holding "as opened"), as if opening it had left text out.
 fn front_and_back(opened: &str) -> Session {

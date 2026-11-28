@@ -8475,7 +8475,9 @@ the first: one per artboard, a save's separate artboards, the images they link t
 `file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice` given the path, the
 OK of the Save PDF, Save for Office, Text Export, Print and Save for Web dialogs, and the `export` tool with the app
 attached are refused the same way, while Export As's own routes, `file.exportAs` and `app.export`, ask the person, as
-Save As does, and so does any of those routes whose save panel the person answered, though the agent sent it. The
+Save As does, and so does any of those routes whose save panel the person answered, though the agent sent it (where
+the app shows that panel off the window's thread, the agent's request is answered at once with `{ok: false, error:
+"cancelled"}`, and the person's pick is asked about when it comes). The
 question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent's
 `ui.dialog.confirm` on it, or a click its input made, is refused and leaves it open. A recorded action never keeps
 `acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file

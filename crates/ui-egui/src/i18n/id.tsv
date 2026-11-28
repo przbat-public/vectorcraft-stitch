@@ -7402,3 +7402,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	layer-nya dan gambar di layer yang dimatikan
 @msg	the VectorCraft document it carries	dokumen VectorCraft yang dibawanya
 @msg	what the app that wrote it keeps in it for itself	data yang disimpan aplikasi penulisnya di dalamnya untuk dirinya sendiri
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Hanya orang yang berada di depan keyboard yang dapat menjawab pertanyaan ini; agen hanya dapat membatalkannya

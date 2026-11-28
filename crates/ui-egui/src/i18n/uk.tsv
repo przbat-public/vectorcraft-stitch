@@ -7243,3 +7243,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	його шари та графіка у вимкнених шарах
 @msg	the VectorCraft document it carries	документ VectorCraft, який він містить
 @msg	what the app that wrote it keeps in it for itself	те, що застосунок, який його записав, зберігає в ньому для себе
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Відповісти на це питання може лише людина за клавіатурою; агент може його лише скасувати

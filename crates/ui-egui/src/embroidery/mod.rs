@@ -113,6 +113,9 @@ pub struct Embroidery {
     /// The canvas's bounds of each open document, measured only where an edit changed it
     /// ([`bounds`]).
     pub bounds: bounds::Bounds,
+    /// The question before writing over the file the document was opened from: what it asks about
+    /// and runs, which no agent can set ([`replace_opened`]).
+    pub(crate) replace: Option<replace_opened::Pending>,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top

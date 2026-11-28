@@ -175,9 +175,10 @@ fn question(app: &VectorcraftApp) -> String {
     d.unwrap_or_else(|| panic!("the question isn't the open dialog: {open:?}")).str("detail")
 }
 
-/// The command the question's OK runs (the route again, with `acknowledgeLoss`).
+/// The command the question's Replace Anyway runs (the route again, with `acknowledgeLoss`), which
+/// the app keeps.
 fn runs_on_ok(app: &VectorcraftApp) -> String {
-    app.ui.dialog.as_ref().map(|d| d.str("__command")).unwrap_or_default()
+    super::replace_opened::pending(app).map(|q| q.command.clone()).unwrap_or_default()
 }
 
 /// OK on the question: it writes, and asks nothing more.
@@ -467,7 +468,9 @@ fn frame_context() -> egui::Context {
 /// the nodes of its accessibility tree.
 fn app_frame(app: &mut VectorcraftApp, ctx: &egui::Context, time: f64, events: Vec<egui::Event>) -> Vec<(NodeId, Node)> {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
-    let raw = egui::RawInput { time: Some(time), screen_rect: Some(screen), events, ..Default::default() };
+    let mut raw = egui::RawInput { time: Some(time), screen_rect: Some(screen), events, ..Default::default() };
+    // An agent's input waiting (`ui.click`, `ui.key`) comes in this frame, as the hosts take it.
+    app.raw_input_hook(ctx, &mut raw);
     let mut out = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx());
         app.ui(ui);
@@ -530,6 +533,15 @@ impl Frames {
     fn after(&mut self, app: &mut VectorcraftApp, seconds: f64) -> Vec<(NodeId, Node)> {
         self.time += seconds;
         app_frame(app, &self.ctx, self.time, vec![])
+    }
+
+    /// Frames until the input an agent sent has all come in (one of its events a frame, as the
+    /// hosts take it), and one more for what it pressed to answer.
+    fn delivered(&mut self, app: &mut VectorcraftApp) {
+        while !app.synthetic.is_empty() {
+            self.next(app, vec![]);
+        }
+        self.next(app, vec![]);
     }
 
     /// The double-click time: how long the question waits before its buttons answer.
@@ -1066,6 +1078,118 @@ fn save_for_web_asks_about_the_page_with_slices_or_without() {
     let r = app.run("file.saveForWeb", json!({"path": png, "format": "png24", "output": "images"})).unwrap();
     assert!(r.get("pending").is_none() && app.ui.dialog.is_none(), "nothing asked: {r}");
     assert_eq!(read(&png), AS_OPENED, "nothing under the name");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The question belongs to the person: an agent may read its words but set none of its fields
+/// (Save As…'s, the route's params, its words), and its `ui.dialog.confirm` is refused, so no save
+/// panel opens and the file stays as it was; it may cancel the question, which then says that
+/// nothing was written.
+#[test]
+fn an_agent_can_only_cancel_the_question() {
+    let d = dir("agent-cancel");
+    let (mut app, tx) = controlled();
+    let bytes = hus_file();
+    let path = opened(&mut app, &d, "design.hus", &bytes);
+    let other = path_in(&d, "other.dst");
+    let panels = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (shown, picked) = (panels.clone(), path.clone());
+    app.services.pick_save = Some(Box::new(move |_| {
+        shown.set(shown.get() + 1);
+        Some(picked.clone())
+    }));
+    assert_eq!(app.run("document.exportSelection", json!({"path": path, "format": "dst"})).unwrap()["pending"], LOSS_QUESTION);
+    let sets = [
+        ("__saveAs", json!(true)),
+        ("__params", json!({"path": other, "format": "dst", "acknowledgeLoss": true})),
+        ("message", json!("Nothing is lost")),
+    ];
+    for (field, value) in sets {
+        let r = request(&mut app, &tx, "ui.dialog.set", json!({"field": field, "value": value}));
+        assert_eq!(r["ok"], false, "{field}: {r}");
+    }
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["ok"] == false && r["error"].as_str().is_some_and(|e| e.contains(ONLY_THE_PERSON)), "{r}");
+    assert_eq!((kind(&app), panels.get(), read(&path) == bytes), (Some(LOSS_QUESTION), 0, true), "no panel, nothing written");
+    let q = app.ui.dialog.as_ref().unwrap();
+    assert_eq!(q.str("message"), heading("design.hus"), "the words as asked, for the agent to read");
+    let r = request(&mut app, &tx, "ui.dialog.cancel", json!({}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert!(kind(&app).is_none() && app.ui.status.starts_with("Nothing was written"), "{}", app.ui.status);
+    assert!(read(&path) == bytes && std::fs::metadata(&other).is_err());
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// An agent's input on the question is refused in the frame that carries it, Replace Anyway's and
+/// Save As…'s alike: a click (`ui.click`) on either, and Space (`ui.key`) on the one with the
+/// keyboard; the question stays and the file as it was.
+#[test]
+fn an_agents_input_on_the_question_is_refused() {
+    let d = dir("agent-input");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let panels = std::rc::Rc::new(std::cell::Cell::new(0));
+    let (shown, picked) = (panels.clone(), path_in(&d, "other.pdf"));
+    app.services.pick_save = Some(Box::new(move |_| {
+        shown.set(shown.get() + 1);
+        Some(picked.clone())
+    }));
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let wait = f.double_click();
+    f.after(&mut app, wait);
+    for label in [REPLACE_ANYWAY, SAVE_AS] {
+        let (id, node) = button(&nodes, label);
+        let at = middle(node);
+        app.ui.status.clear();
+        request(&mut app, &tx, "ui.click", json!({"x": at.x, "y": at.y}));
+        f.delivered(&mut app);
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "{label}: a click an agent made");
+        assert!(app.ui.status.contains(ONLY_THE_PERSON), "{label}: refused: {:?}", app.ui.status);
+        f.next(&mut app, vec![focus(id)]);
+        app.ui.status.clear();
+        request(&mut app, &tx, "ui.key", json!({"key": "Space"}));
+        f.delivered(&mut app);
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "{label}: Space an agent pressed");
+        assert!(app.ui.status.contains(ONLY_THE_PERSON), "{label}: Space refused: {:?}", app.ui.status);
+    }
+    assert_eq!(panels.get(), 0, "no save panel opened for an agent");
+    assert!(std::fs::metadata(path_in(&d, "other.pdf")).is_err(), "nothing written elsewhere either");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The refusal of an agent's answer is said in the interface's language in the status bar.
+#[test]
+fn the_refusal_of_an_agents_answer_is_translated() {
+    let polish = crate::i18n::Lang::from_code("pl").expect("Polish");
+    let said = crate::i18n::message(polish, super::replace_opened::ONLY_THE_PERSON);
+    assert_eq!(said, "Na to pytanie może odpowiedzieć tylko osoba przy klawiaturze; agent może je tylko anulować", "the Polish catalogue's row");
+}
+
+/// The question closes with its document, writing nothing: closed while the question shows, its
+/// Replace Anyway (the person's) writes nothing over the file, and a frame later the question is gone
+/// and the status bar says that nothing was written. Before, it wrote the other document there.
+#[test]
+fn the_question_closes_with_its_document() {
+    let d = dir("closes-with-document");
+    for in_a_frame in [false, true] {
+        let mut app = app();
+        app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        app.run("file.close", json!({"index": 1})).unwrap();
+        if in_a_frame {
+            let mut f = Frames::new(&mut app);
+            f.next(&mut app, vec![]);
+            assert!(kind(&app).is_none(), "closed with its document");
+        } else {
+            dialogs::confirm(&mut app).unwrap();
+        }
+        assert_eq!(read(&path), AS_OPENED, "in a frame {in_a_frame}: nothing written over the closed one's file");
+        assert!(app.ui.status.starts_with("Nothing was written"), "{}", app.ui.status);
+    }
     std::fs::remove_dir_all(d).ok();
 }
 

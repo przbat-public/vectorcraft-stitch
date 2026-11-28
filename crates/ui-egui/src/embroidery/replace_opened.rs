@@ -22,12 +22,12 @@
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
 //!
-//! Fields: `message` (the heading), `detail` (one sentence of what writing over the file loses, every
-//! note quoted: screen readers' description), `intro` and `losses` (the line over the list of what is
-//! lost, and every note of it, each a line of the list, which scrolls when long), `path` (the file),
-//! `__command` and `__params` (the route OK runs again: its params with `acknowledgeLoss`, and with
-//! `path` unless it is Save), `__shown` and `__armed` ([`armed`]), `__saveAs` (Save As… pressed),
-//! `__focused` (Cancel was given the keyboard).
+//! The question belongs to the person and to its document (the project owner's choice): what it asks
+//! about and runs (the file, the document, the route, its params, its words and its losses) is the
+//! app's ([`Pending`], as plug-in approval keeps its own), never in the dialog's fields, which an
+//! agent may read (`ui.dialog.get`: `message`, `detail`, `intro`, `losses`, `path`) but not set. An
+//! agent may only cancel it: its Replace Anyway and Save As… are refused while automation acts. It
+//! closes with its document, writing nothing, and answers only on it.
 
 use serde_json::{Value, json};
 
@@ -57,45 +57,78 @@ pub(crate) struct Words {
     pub losses: Vec<String>,
 }
 
-/// Ask with `words` before writing `path`; Replace Anyway runs `command` with `params`. Over the
-/// dialog open now, as it is, which Cancel shows again: the dialog whose OK runs the route asks
-/// while it is still open.
+/// What the question asks about and runs, kept by the app: an agent can't change it.
+pub(crate) struct Pending {
+    /// The document it was asked for (`DocState::uid`): it closes with it, and answers on it.
+    pub(crate) doc: u64,
+    /// The file it asks about.
+    pub(crate) path: String,
+    /// The route Replace Anyway runs again, with its params (`acknowledgeLoss`, and `path` unless it
+    /// is Save).
+    pub(crate) command: String,
+    pub(crate) params: Value,
+    pub(crate) words: Words,
+    /// When it first showed (egui's clock), and whether its buttons answer ([`armed`]).
+    shown: Option<f64>,
+    armed: bool,
+    /// Cancel was given the keyboard ([`keep_keyboard`]).
+    focused: bool,
+    /// Save As… was pressed: its save panel may answer later.
+    save_as: bool,
+}
+
+/// The question waiting for an answer, if any (for the tests: the app's own code reads its field).
+#[cfg(test)]
+pub(crate) fn pending(app: &VectorcraftApp) -> Option<&Pending> {
+    app.embroidery.replace.as_ref()
+}
+
+/// The refusal of an agent's answer: it may only cancel the question.
+pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can answer this question; an agent can only cancel it";
+
+/// Ask with `words` before writing `path` for the active document; Replace Anyway runs `command`
+/// with `params` on it. Over the dialog open now, as it is, which Cancel shows again: the dialog
+/// whose OK runs the route asks while it is still open. The dialog holds the words for an agent to
+/// read; the app keeps what it runs ([`Pending`]).
 pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, command: &str, params: Value) {
+    let Some(doc) = app.session.active().map(|st| st.uid) else { return };
     let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
-    let Words { message, detail, intro, losses } = words;
     let fields = json!({
-        "message": message, "detail": detail, "intro": intro, "losses": losses, "path": path,
-        "__command": command, "__params": params, crate::dialogs::PARENT: under,
+        "message": words.message, "detail": words.detail, "intro": words.intro, "losses": words.losses, "path": path,
+        crate::dialogs::PARENT: under,
     });
     app.ui.dialog = Some(Dialog::new(KIND, fields));
+    let (command, path) = (command.to_string(), path.to_string());
+    app.embroidery.replace = Some(Pending { doc, path, command, params, words, shown: None, armed: false, focused: false, save_as: false });
 }
 
 /// Cancel or Escape on question `d`, which closes as any dialog does (showing the dialog it was
-/// asked over again): the status bar says that nothing was written.
+/// asked over again): the status bar says that nothing was written, and the app lets go of it.
 pub(crate) fn cancelled(app: &mut VectorcraftApp, d: &Dialog) {
-    let name = vectorcraft_engine::cmd::fileio::file_name(&d.str("path"));
-    app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &name)]));
+    let path = app.embroidery.replace.take().map_or_else(|| d.str("path"), |q| q.path);
+    nothing_written(app, &path);
 }
 
-/// The field that holds when the question first showed, in seconds of egui's clock.
-const SHOWN: &str = "__shown";
-/// The field that says its buttons answer.
-const ARMED: &str = "__armed";
+/// The status bar says that nothing was written over `path`.
+fn nothing_written(app: &mut VectorcraftApp, path: &str) {
+    let name = vectorcraft_engine::cmd::fileio::file_name(path);
+    app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &name)]));
+}
 
 /// Do the question's buttons answer in this frame? As the Live bar's question
 /// (`image_window::live_bar`): once the double-click time has passed since it first showed with no
 /// mouse button, Enter or Space held (what presses a button), as of the frame before. So the second
 /// click of a double-click, a key pressed twice or a click meant for the dialog before it answers
 /// nothing. Escape isn't held back: the shortcuts close any dialog at once.
-fn armed(ui: &egui::Ui, d: &mut Dialog) -> bool {
+fn armed(ui: &egui::Ui, q: &mut Pending) -> bool {
     let now = ui.input(|i| i.time);
-    let shown = d.fields.entry(SHOWN).or_insert(json!(now)).as_f64().unwrap_or(now);
-    let was = d.bool(ARMED);
+    let shown = *q.shown.get_or_insert(now);
+    let was = q.armed;
     if !was {
         let held = ui.input(|i| i.pointer.any_down() || i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Space));
         let wait = ui.ctx().options(|o| o.input_options.max_double_click_delay);
         if now - shown >= wait && !held {
-            d.fields.insert(ARMED.into(), json!(true));
+            q.armed = true;
         } else {
             // Armed without more input once the time has passed.
             ui.ctx().request_repaint_after_secs((wait - (now - shown)).max(0.0) as f32);
@@ -126,8 +159,6 @@ pub(crate) fn order(windows: bool) -> [Answer; 3] {
 /// it, points (about five lines of the interface's text).
 const LIST_HEIGHT: f32 = 96.0;
 const LIST_GAP: f32 = 6.0;
-/// The field Save As… sets before it confirms.
-const SAVE_AS: &str = "__saveAs";
 /// The room between two buttons, points (as the shared frame's).
 const BUTTON_GAP: f32 = 8.0;
 /// The dialog buttons' height, least width and room around their words, points, and their corners'
@@ -139,8 +170,6 @@ const BUTTON_CORNER: u8 = 6;
 /// How much of the error colour a destructive button shows while hovered: a shade darker.
 const HOVER_SHADE: f32 = 0.85;
 
-/// The field that says Cancel was given the keyboard.
-const FOCUSED: &str = "__focused";
 /// The ring around the button that has the keyboard: its width and its gap from the button, points.
 const RING_WIDTH: f32 = 2.0;
 const RING_GAP: f32 = 2.0;
@@ -155,7 +184,8 @@ fn focus_back_id() -> egui::Id {
 /// control that had it when the question showed (a dialog shown again in its place gives it to its
 /// first field next, as dialogs do when they open). Not while the question's window is still egui's
 /// modal layer, as it is for a frame after it closes: the controls behind it drop the keyboard then.
-pub(crate) fn end_frame(app: &VectorcraftApp, ctx: &egui::Context) {
+pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
+    close_with_its_document(app);
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
         return;
     }
@@ -169,15 +199,31 @@ pub(crate) fn end_frame(app: &VectorcraftApp, ctx: &egui::Context) {
     }
 }
 
+/// The question closes when its document does, writing nothing, which the status bar says; and the
+/// app lets go of it once no dialog is open (another took its place).
+fn close_with_its_document(app: &mut VectorcraftApp) {
+    let Some(q) = &app.embroidery.replace else { return };
+    if !app.session.documents().iter().any(|d| d.uid == q.doc) {
+        let path = q.path.clone();
+        app.embroidery.replace = None;
+        if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
+            app.ui.dialog = None;
+        }
+        nothing_written(app, &path);
+    } else if app.ui.dialog.is_none() {
+        app.embroidery.replace = None;
+    }
+}
+
 /// The question keeps the keyboard in this frame: its window is egui's modal layer, so that Tab and
 /// Shift+Tab go round its buttons and nothing behind it takes the keyboard or a click; when it first
 /// shows, what has the keyboard is kept for [`end_frame`] → whether Cancel is to take the keyboard.
-fn keep_keyboard(ui: &egui::Ui, d: &mut Dialog) -> bool {
+fn keep_keyboard(ui: &egui::Ui, q: &mut Pending) -> bool {
     ui.ctx().memory_mut(|m| m.set_modal_layer(ui.layer_id()));
-    if d.bool(FOCUSED) {
+    if q.focused {
         return false;
     }
-    d.fields.insert(FOCUSED.into(), json!(true));
+    q.focused = true;
     let before = ui.ctx().memory(|m| m.focused());
     ui.ctx().data_mut(|m| m.insert_temp(focus_back_id(), (before, ui.layer_id())));
     true
@@ -225,18 +271,18 @@ fn destructive_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 /// [`order`], which answer once the question is [`armed`]. Enter is taken out of this frame's input
 /// first, so that it presses none, even the one with the keyboard (egui presses a focused button on
 /// Enter as on Space).
-fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogAction {
+fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, _: &mut Dialog) -> DialogAction {
     ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })));
-    let armed = armed(ui, d);
-    let focus_cancel = keep_keyboard(ui, d);
-    announce(ui, &d.str("detail"));
+    // Asked with nothing kept for it (the app let go of it): as Cancel.
+    let Some(q) = app.embroidery.replace.as_mut() else { return DialogAction::Cancel };
+    let armed = armed(ui, q);
+    let focus_cancel = keep_keyboard(ui, q);
+    announce(ui, &q.words.detail);
     let t = Tokens::get(ui.ctx());
-    ui.label(egui::RichText::new(d.str("intro")).color(t.text));
+    ui.label(egui::RichText::new(q.words.intro.as_str()).color(t.text));
     ui.add_space(LIST_GAP);
-    let losses: Vec<String> =
-        d.fields.get("losses").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
     egui::ScrollArea::vertical().max_height(LIST_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
-        for loss in &losses {
+        for loss in &q.words.losses {
             ui.label(egui::RichText::new(format!("•  {loss}")).color(t.text));
         }
     });
@@ -266,12 +312,8 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
         }
     });
     match pressed {
-        Some(Answer::Replace) => {
-            d.fields.remove(SAVE_AS);
-            DialogAction::Confirm
-        }
-        Some(Answer::SaveAs) => {
-            d.fields.insert(SAVE_AS.into(), json!(true));
+        Some(answer @ (Answer::Replace | Answer::SaveAs)) => {
+            q.save_as = answer == Answer::SaveAs;
             DialogAction::Confirm
         }
         Some(Answer::Cancel) => DialogAction::Cancel,
@@ -279,39 +321,57 @@ fn body(_: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogActi
     }
 }
 
-/// Replace Anyway: closes, then runs the route again, so that a dialog it opens stays open. Only the
-/// person at the keyboard agrees: while automation acts (a control or MCP request, a frame of an
-/// agent's input) it is refused and the question stays open, as plug-in approval refuses it. Save
-/// As… ([`save_elsewhere`]) when it was pressed.
-fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
-    if d.bool(SAVE_AS) {
-        return save_elsewhere(app, d);
-    }
+/// Replace Anyway: closes, then runs the route again on the question's document, so that a dialog
+/// it opens stays open; Save As… ([`save_elsewhere`]) when it was pressed. Only the person at the
+/// keyboard answers: while automation acts (a control or MCP request, a frame of an agent's input)
+/// both are refused and the question stays open, as plug-in approval refuses it.
+fn confirm(app: &mut VectorcraftApp, _: &Dialog) -> DialogResult {
     if app.automation_is_acting() {
-        return Err("Only the person at the keyboard can agree to replace the file this document was opened from".into());
+        return Err(ONLY_THE_PERSON.into());
     }
-    let params = d.fields.get("__params").cloned().unwrap_or_else(|| json!({}));
+    let Some(q) = app.embroidery.replace.take() else {
+        app.ui.dialog = None;
+        return Ok(Value::Null);
+    };
+    if !on_its_document(app, q.doc) {
+        app.ui.dialog = None;
+        nothing_written(app, &q.path);
+        return Ok(Value::Null);
+    }
+    if q.save_as {
+        return save_elsewhere(app, q);
+    }
     app.ui.dialog = None;
-    app.run(&d.str("__command"), params)
+    app.run(&q.command, q.params)
+}
+
+/// Make document `uid` the active one, as a save panel's answer does for what asked → false when it
+/// is gone.
+fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
+    let Some(i) = app.session.documents().iter().position(|d| d.uid == uid) else { return false };
+    app.session.active_index() == Some(i) || app.run("document.activate", json!({ "index": i })).is_ok()
 }
 
 /// Save As…: the route again with the same options, written under a name picked in a save panel for
 /// a file of this one's type, not over it (over it, the route asks again). Save's route is Save As.
 /// A save panel shown off the UI thread runs this again when it answers (`dialogs::confirm` runs it
-/// as an entry); meanwhile the question stays open, its Replace Anyway its own again.
-fn save_elsewhere(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
-    if let Some(open) = app.ui.dialog.as_mut().filter(|q| q.kind == KIND) {
-        open.fields.remove(SAVE_AS);
-    }
-    let ext = vectorcraft_engine::cmd::fileio::extension(&d.str("path"));
-    let path = crate::io::target_path(app, None, &ext)?;
-    let mut params = d.fields.get("__params").cloned().unwrap_or_else(|| json!({}));
+/// as an entry); meanwhile the question stays open and its Replace Anyway is its own again.
+fn save_elsewhere(app: &mut VectorcraftApp, q: Pending) -> DialogResult {
+    let ext = vectorcraft_engine::cmd::fileio::extension(&q.path);
+    let path = match crate::io::target_path(app, None, &ext) {
+        Ok(path) => path,
+        // Cancelled, or answered later (when it runs this again): the question stays.
+        Err(e) => {
+            app.embroidery.replace = Some(q);
+            return Err(e);
+        }
+    };
+    let mut params = q.params;
     if let Some(o) = params.as_object_mut() {
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));
     }
-    let command = d.str("__command");
-    let command = if command == "file.save" { "file.saveAs" } else { command.as_str() };
+    let command = if q.command == "file.save" { "file.saveAs" } else { q.command.as_str() };
     app.ui.dialog = None;
     app.run(command, params)
 }

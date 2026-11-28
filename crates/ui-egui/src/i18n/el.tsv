@@ -7595,3 +7595,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	τα επίπεδά του και τα γραφικά σε όσα ήταν απενεργοποιημένα
 @msg	the VectorCraft document it carries	το έγγραφο VectorCraft που περιέχει
 @msg	what the app that wrote it keeps in it for itself	ό,τι κρατά μέσα του για τον εαυτό της η εφαρμογή που το έγραψε
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Μόνο το άτομο στο πληκτρολόγιο μπορεί να απαντήσει σε αυτή την ερώτηση· ένας πράκτορας μπορεί μόνο να την ακυρώσει

@@ -7277,3 +7277,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	其圖層，以及已關閉圖層中的圖稿
 @msg	the VectorCraft document it carries	其中包含的 VectorCraft 文件
 @msg	what the app that wrote it keeps in it for itself	寫入該檔案的 App 為自身保存在其中的內容
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	只有鍵盤前的人才能回答這個問題；代理程式只能取消它

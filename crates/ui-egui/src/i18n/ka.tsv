@@ -7702,3 +7702,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	მისი ფენები და გამორთული ფენების ნახატი
 @msg	the VectorCraft document it carries	მასში არსებული VectorCraft-ის დოკუმენტი
 @msg	what the app that wrote it keeps in it for itself	ის, რასაც მისი ჩამწერი აპი მასში თავისთვის ინახავს
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	ამ კითხვაზე პასუხის გაცემა მხოლოდ კლავიატურასთან მყოფ ადამიანს შეუძლია; აგენტს მხოლოდ მისი გაუქმება შეუძლია

@@ -486,6 +486,11 @@ fn spec(kind: &str) -> &'static DialogSpec {
 /// own state), `discard` on a dialog with a discard button, `preview` on one with a live preview,
 /// one of its spec's `inputs` for its kind, or one it `passes` on.
 pub fn accepts_field(d: &Dialog, field: &str) -> bool {
+    // VectorCraft Stitch: the question before writing over the opened file is the person's: nothing
+    // of it is set from outside (what it runs is the app's).
+    if d.kind == crate::embroidery::replace_opened::KIND {
+        return false;
+    }
     let spec = spec(&d.kind);
     d.fields.contains_key(field)
         || field.starts_with("__")

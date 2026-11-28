@@ -7328,3 +7328,5 @@ embroidery	Opening it left out {what}, so replacing it loses that for good. Save
 @msg	its layers, and the art in those that were off	レイヤーと、オフになっていたレイヤーのアートワーク
 @msg	the VectorCraft document it carries	中に含まれている VectorCraft ドキュメント
 @msg	what the app that wrote it keeps in it for itself	このファイルを書き出したアプリが独自に保持している内容
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	この質問に答えられるのはキーボードの前にいる人だけです。エージェントにできるのはキャンセルだけです

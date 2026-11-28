@@ -7429,3 +7429,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Pri otvaranju iz
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft ne može ponovo zapisati ovu datoteku onakvu kakva jeste:
 embroidery	Save As… keeps the file as it is.	„Sačuvaj kao…” zadržava datoteku nepromijenjenom.
 	Losses When Replacing the Opened File	Gubici pri zamjeni otvorene datoteke
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Pri otvaranju izostavljeno je:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Pri otvaranju izostavljeno je {what}, pa se zamjenom to trajno gubi. Sačuvajte pod drugim nazivom da to zadržite.
+@msg	the pages not opened	stranice koje nisu otvorene
+@msg	what lies outside the box it was opened to	ono što je izvan okvira prema kojem je otvorena
+@msg	its password protection, which a file written over it doesn't keep	njenu zaštitu lozinkom, koju datoteka zapisana preko nje ne zadržava
+@msg	its layers, and the art in those that were off	njene slojeve i grafiku u onima koji su bili isključeni
+@msg	the VectorCraft document it carries	VectorCraft dokument koji nosi
+@msg	what the app that wrote it keeps in it for itself	ono što aplikacija koja ju je zapisala čuva u njoj za sebe

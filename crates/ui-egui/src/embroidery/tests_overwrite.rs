@@ -923,6 +923,39 @@ fn no_path() -> Value {
     json!({"viewAfterSaving": false})
 }
 
+/// A PDF of three pages opened at its first: Save as PDF, Print to a PDF file and Export Selection
+/// over it ask first, saying what opening it left out under words that don't blame VectorCraft's
+/// reading, and write nothing before Replace Anyway, which writes.
+#[test]
+fn a_pdf_opened_in_part_asks_before_it_is_written_over() {
+    let d = dir("in-part");
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = path_in(&d, "three.pdf");
+    app.run("document.export", json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = read(&pdf);
+    app.run("document.open", json!({"path": pdf, "pages": "1"})).unwrap();
+    app.run("select.all", json!({})).unwrap();
+    let routes = [
+        ("file.export.pdf", json!({"path": pdf})),
+        ("file.print", json!({"path": pdf})),
+        ("document.exportSelection", json!({"path": pdf, "format": "pdf"})),
+    ];
+    for (route, params) in routes {
+        assert_eq!(app.run(route, params).unwrap()["pending"], LOSS_QUESTION, "{route}");
+        let d = app.ui.dialog.as_ref().unwrap();
+        assert_eq!(d.str("intro"), crate::et!("Opening it left out:"), "{route}");
+        assert_eq!(d.fields["losses"], json!([vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE]), "{route}");
+        assert_eq!(read(&pdf), bytes, "{route}: nothing written");
+        dialogs::cancel(&mut app);
+    }
+    app.run("file.export.pdf", json!({"path": pdf})).unwrap();
+    ok(&mut app);
+    assert_ne!(read(&pdf), bytes, "Replace Anyway writes");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Whoever chose the path decides who is asked. Over the control channel, a route with no path
 /// whose save panel the person answered with the opened file asks the person, whether the panel
 /// answers at once (as on Windows) or later (macOS and Linux show it off the window's thread and run

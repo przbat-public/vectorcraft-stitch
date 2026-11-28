@@ -640,7 +640,6 @@ fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<St
     if let Some(note) = super::embroidery::not_written_loss(format.id) {
         losses.insert(0, note.to_string());
     }
-    let source_path = path.clone().filter(|_| !losses.is_empty());
     // A template (saved by Save as Template, or an .ait/.vctemplate file) opens as a new untitled
     // document.
     let template = as_template || doc.template || matches!(format.id, "ait" | "template");
@@ -659,6 +658,18 @@ fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<St
     let partial = format.id == "pdf" && opts.is_partial();
     let lossy_ai = format.id == "ai" && !restored;
     let read_from = path.clone();
+    // VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out is lost by
+    // writing over the file as well (Save doesn't, below), so it is said with the other losses and
+    // every route that writes there asks first, or is refused (the project owner's choice,
+    // 2026-11-28). A .ai's note that its editor's private data wasn't read already says so.
+    if partial {
+        losses.extend(opts.left_out().into_iter().map(str::to_string));
+    }
+    if lossy_ai && !losses.iter().any(|n| n == vectorcraft_pdf::OFF_ARTBOARD_NOTE) {
+        losses.push(super::pdfimport::OTHER_APP_AI_NOTE.to_string());
+    }
+    // VectorCraft Stitch: once every loss is known.
+    let source_path = read_from.clone().filter(|_| !losses.is_empty());
     let path = path.filter(|_| !template && !partial && !lossy_ai && SAVE_FORMATS.contains(&format.id));
     let saves_back = path.is_some();
     let converted = saves_back && converted && s.prefs.append_converted;

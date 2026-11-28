@@ -82,11 +82,15 @@ pub use load::{
     read_for_open, texture_image,
 };
 pub use load::{losses_summary, overwrite_losses};
+// VectorCraft Stitch: the notes of what a PDF opened in part, or a .ai another app wrote, left out.
 pub use mesh3d::{DEFAULT_FORMAT_3D, FORMATS_3D, format_3d_label};
 pub(crate) use mesh3d::{mesh_file_names, mesh_files};
 pub use naming::{NameParts as FileNameParts, parse_date as parse_file_date, render as render_file_name};
 pub(crate) use native::preview_png;
 pub use native::with_compression_pref;
+pub use pdfimport::{
+    LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE, OPENED_IN_PART_NOTES, OTHER_APP_AI_NOTE, OUTSIDE_THE_BOX_NOTE, PAGES_NOT_OPENED_NOTE, PASSWORD_NOTE,
+};
 pub use pdfimport::{LoadOptions, page_document};
 pub(crate) use save::job_for;
 pub(crate) use save::save as save_document;

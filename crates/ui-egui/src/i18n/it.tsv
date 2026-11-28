@@ -7254,3 +7254,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Aprendolo è rim
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft non può riscrivere questo file così com’è:
 embroidery	Save As… keeps the file as it is.	“Salva con nome…” mantiene il file così com’è.
 	Losses When Replacing the Opened File	Perdite sostituendo il file aperto
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Aprendolo è rimasto fuori:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Aprendolo è rimasto fuori {what}, quindi sostituirlo lo perde per sempre. Salva con un altro nome per conservarlo.
+@msg	the pages not opened	le pagine non aperte
+@msg	what lies outside the box it was opened to	ciò che sta fuori dal riquadro con cui è stato aperto
+@msg	its password protection, which a file written over it doesn't keep	la sua protezione con password, che un file scritto sopra non mantiene
+@msg	its layers, and the art in those that were off	i suoi livelli e la grafica in quelli che erano disattivati
+@msg	the VectorCraft document it carries	il documento VectorCraft che contiene
+@msg	what the app that wrote it keeps in it for itself	ciò che l’app che lo ha scritto vi conserva per sé

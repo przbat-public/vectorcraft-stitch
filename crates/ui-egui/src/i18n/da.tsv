@@ -7393,3 +7393,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Da den blev åbn
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft kan ikke skrive denne fil igen, som den er:
 embroidery	Save As… keeps the file as it is.	»Gem som…« bevarer filen, som den er.
 	Losses When Replacing the Opened File	Tab ved erstatning af den åbnede fil
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Da den blev åbnet, blev dette udeladt:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Da den blev åbnet, blev {what} udeladt, så hvis du erstatter den, går det tabt for altid. Gem under et andet navn for at bevare det.
+@msg	the pages not opened	de sider, der ikke blev åbnet
+@msg	what lies outside the box it was opened to	det, der ligger uden for den boks, den blev åbnet med
+@msg	its password protection, which a file written over it doesn't keep	dens adgangskodebeskyttelse, som en fil skrevet hen over den ikke bevarer
+@msg	its layers, and the art in those that were off	dens lag og grafikken i dem, der var slået fra
+@msg	the VectorCraft document it carries	det VectorCraft-dokument, den indeholder
+@msg	what the app that wrote it keeps in it for itself	det, som det program, der skrev den, gemmer i den til sig selv

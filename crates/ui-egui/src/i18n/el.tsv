@@ -7586,3 +7586,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Κατά το ά
 embroidery	VectorCraft can't write this file again as it is:	Το VectorCraft δεν μπορεί να γράψει ξανά αυτό το αρχείο όπως είναι:
 embroidery	Save As… keeps the file as it is.	Η «Αποθήκευση ως…» κρατά το αρχείο όπως είναι.
 	Losses When Replacing the Opened File	Απώλειες κατά την αντικατάσταση του ανοιγμένου αρχείου
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Κατά το άνοιγμα παραλείφθηκαν:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Κατά το άνοιγμα παραλείφθηκε {what}, οπότε η αντικατάσταση το χάνει οριστικά. Αποθηκεύστε με άλλο όνομα για να το κρατήσετε.
+@msg	the pages not opened	οι σελίδες που δεν ανοίχτηκαν
+@msg	what lies outside the box it was opened to	ό,τι βρίσκεται έξω από το πλαίσιο με το οποίο ανοίχτηκε
+@msg	its password protection, which a file written over it doesn't keep	η προστασία του με κωδικό, που δεν τη διατηρεί ένα αρχείο γραμμένο από πάνω του
+@msg	its layers, and the art in those that were off	τα επίπεδά του και τα γραφικά σε όσα ήταν απενεργοποιημένα
+@msg	the VectorCraft document it carries	το έγγραφο VectorCraft που περιέχει
+@msg	what the app that wrote it keeps in it for itself	ό,τι κρατά μέσα του για τον εαυτό της η εφαρμογή που το έγραψε

@@ -7444,3 +7444,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Bij het openen i
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft kan dit bestand niet opnieuw schrijven zoals het is:
 embroidery	Save As… keeps the file as it is.	Met „Opslaan als…” blijft het bestand zoals het is.
 	Losses When Replacing the Opened File	Verlies bij vervangen van het geopende bestand
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Bij het openen is weggelaten:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Bij het openen is {what} weggelaten, dus als je het vervangt, raak je dat definitief kwijt. Sla het onder een andere naam op om het te behouden.
+@msg	the pages not opened	de pagina's die niet zijn geopend
+@msg	what lies outside the box it was opened to	wat buiten het kader valt waarmee het is geopend
+@msg	its password protection, which a file written over it doesn't keep	de wachtwoordbeveiliging, die een bestand dat eroverheen wordt geschreven niet behoudt
+@msg	its layers, and the art in those that were off	de lagen, en de illustraties in de lagen die uit stonden
+@msg	the VectorCraft document it carries	het VectorCraft-document dat erin zit
+@msg	what the app that wrote it keeps in it for itself	wat de app die het heeft geschreven er voor zichzelf in bewaart

@@ -7669,3 +7669,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Avattaessa jäte
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft ei osaa kirjoittaa tätä tiedostoa uudelleen sellaisenaan:
 embroidery	Save As… keeps the file as it is.	”Tallenna nimellä…” säilyttää tiedoston ennallaan.
 	Losses When Replacing the Opened File	Menetykset avatun tiedoston korvaamisessa
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Avattaessa jätettiin pois:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Avattaessa jätettiin pois {what}, joten korvaaminen hävittää sen pysyvästi. Säilytä se tallentamalla toisella nimellä.
+@msg	the pages not opened	sivut, joita ei avattu
+@msg	what lies outside the box it was opened to	se, mikä jää sen rajauslaatikon ulkopuolelle, jolla se avattiin
+@msg	its password protection, which a file written over it doesn't keep	sen salasanasuojaus, jota sen päälle kirjoitettu tiedosto ei säilytä
+@msg	its layers, and the art in those that were off	sen tasot ja niiden tasojen kuvitus, jotka olivat pois päältä
+@msg	the VectorCraft document it carries	sen sisältämä VectorCraft-asiakirja
+@msg	what the app that wrote it keeps in it for itself	se, mitä sen kirjoittanut sovellus säilyttää siinä itseään varten

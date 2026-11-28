@@ -9119,3 +9119,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	När filen öppn
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft kan inte skriva den här filen igen som den är:
 embroidery	Save As… keeps the file as it is.	”Spara som…” behåller filen som den är.
 	Losses When Replacing the Opened File	Förluster när den öppnade filen ersätts
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	När filen öppnades utelämnades:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	När filen öppnades utelämnades {what}, så om du ersätter den förloras det för gott. Spara under ett annat namn för att behålla det.
+@msg	the pages not opened	sidorna som inte öppnades
+@msg	what lies outside the box it was opened to	det som ligger utanför rutan som den öppnades med
+@msg	its password protection, which a file written over it doesn't keep	dess lösenordsskydd, som en fil som skrivs över den inte behåller
+@msg	its layers, and the art in those that were off	dess lager och bilderna i de lager som var avstängda
+@msg	the VectorCraft document it carries	VectorCraft-dokumentet som den innehåller
+@msg	what the app that wrote it keeps in it for itself	det som appen som skrev den sparar i den för egen del

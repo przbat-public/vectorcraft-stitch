@@ -7576,3 +7576,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	Al abrirlo qued�
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft no puede volver a escribir este archivo tal como está:
 embroidery	Save As… keeps the file as it is.	“Guardar como…” conserva el archivo tal como está.
 	Losses When Replacing the Opened File	Pérdidas al reemplazar el archivo abierto
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Al abrirlo quedó fuera:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Al abrirlo quedó fuera {what}, así que reemplazarlo lo pierde para siempre. Guárdelo con otro nombre para conservarlo.
+@msg	the pages not opened	las páginas que no se abrieron
+@msg	what lies outside the box it was opened to	lo que queda fuera del cuadro con el que se abrió
+@msg	its password protection, which a file written over it doesn't keep	su protección con contraseña, que un archivo escrito encima no conserva
+@msg	its layers, and the art in those that were off	sus capas y las ilustraciones de las que estaban desactivadas
+@msg	the VectorCraft document it carries	el documento de VectorCraft que contiene
+@msg	what the app that wrote it keeps in it for itself	lo que la aplicación que lo escribió guarda en él para sí misma

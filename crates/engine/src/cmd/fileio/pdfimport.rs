@@ -47,6 +47,19 @@ pub struct LoadOptions {
     pub native: bool,
 }
 
+/// VectorCraft Stitch: the notes of what opening a PDF in part ([`LoadOptions::left_out`]), or a
+/// `.ai` another app wrote, left out, each said after "Opening it left out:" in the question before
+/// writing over the file, and quoted in the refusal.
+pub const PAGES_NOT_OPENED_NOTE: &str = "the pages not opened";
+pub const OUTSIDE_THE_BOX_NOTE: &str = "what lies outside the box it was opened to";
+pub const PASSWORD_NOTE: &str = "its password protection, which a file written over it doesn't keep";
+pub const LAYERS_LEFT_OUT_NOTE: &str = "its layers, and the art in those that were off";
+pub const NATIVE_LEFT_OUT_NOTE: &str = "the VectorCraft document it carries";
+pub const OTHER_APP_AI_NOTE: &str = "what the app that wrote it keeps in it for itself";
+/// Every one of them.
+pub const OPENED_IN_PART_NOTES: [&str; 6] =
+    [PAGES_NOT_OPENED_NOTE, OUTSIDE_THE_BOX_NOTE, PASSWORD_NOTE, LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE, OTHER_APP_AI_NOTE];
+
 impl Default for LoadOptions {
     fn default() -> Self {
         Self {
@@ -116,6 +129,20 @@ impl LoadOptions {
     /// Writing it back would lose the rest, so Save doesn't (it asks for a name).
     pub fn is_partial(&self) -> bool {
         self.pages.is_some() || self.crop != CropTo::default() || self.password.is_some() || !self.layers || !self.native
+    }
+
+    /// VectorCraft Stitch: what [`Self::is_partial`] leaves out of a PDF, a note for each, which
+    /// writing over the file loses: the routes that write there ask first, or are refused, as over
+    /// any file whose opening left something out.
+    pub fn left_out(&self) -> Vec<&'static str> {
+        let parts = [
+            (self.pages.is_some(), PAGES_NOT_OPENED_NOTE),
+            (self.crop != CropTo::default(), OUTSIDE_THE_BOX_NOTE),
+            (self.password.is_some(), PASSWORD_NOTE),
+            (!self.layers, LAYERS_LEFT_OUT_NOTE),
+            (!self.native, NATIVE_LEFT_OUT_NOTE),
+        ];
+        parts.into_iter().filter(|(left, _)| *left).map(|(_, note)| note).collect()
     }
 
     /// The PDF import options: `pages` resolved against the file's page count. A PDF-compatible

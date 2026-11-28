@@ -7319,3 +7319,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	開いたとき�
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft ではこのファイルをそのままの形で書き出し直せません：
 embroidery	Save As… keeps the file as it is.	「別名で保存…」ならファイルはそのまま残ります。
 	Losses When Replacing the Opened File	開いたファイルを置き換えると失われる内容
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	開いたときに次の内容が除外されました：
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	開いたときに {what} が除外されたため、置き換えるとそれは完全に失われます。残すには別の名前で保存してください。
+@msg	the pages not opened	開かなかったページ
+@msg	what lies outside the box it was opened to	開いたときのボックスの外にある内容
+@msg	its password protection, which a file written over it doesn't keep	パスワードによる保護（上書きしたファイルには残りません）
+@msg	its layers, and the art in those that were off	レイヤーと、オフになっていたレイヤーのアートワーク
+@msg	the VectorCraft document it carries	中に含まれている VectorCraft ドキュメント
+@msg	what the app that wrote it keeps in it for itself	このファイルを書き出したアプリが独自に保持している内容

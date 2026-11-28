@@ -9013,3 +9013,12 @@ embroidery	Opening it left out what VectorCraft can't read yet:	ओपन कर
 embroidery	VectorCraft can't write this file again as it is:	VectorCraft इस फ़ाइल को उसके मौजूदा रूप में दोबारा नहीं लिख सकता:
 embroidery	Save As… keeps the file as it is.	“सेव ऐज़…” फ़ाइल को जैसी है वैसी ही रखता है।
 	Losses When Replacing the Opened File	खोली गई फ़ाइल बदलने पर होने वाले नुकसान
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	ओपन करते समय ये छूट गए:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	ओपन करते समय {what} छूट गया, इसलिए रिप्लेस करने पर यह हमेशा के लिए खो जाएगा। इसे बचाए रखने के लिए दूसरे नाम से सेव करें।
+@msg	the pages not opened	वे पेज जो ओपन नहीं किए गए
+@msg	what lies outside the box it was opened to	वह जो उस बॉक्स से बाहर है जिससे इसे ओपन किया गया
+@msg	its password protection, which a file written over it doesn't keep	इसकी पासवर्ड सुरक्षा, जो इसके ऊपर लिखी गई फ़ाइल में नहीं रहती
+@msg	its layers, and the art in those that were off	इसकी लेयर्स और बंद लेयर्स की आर्टवर्क
+@msg	the VectorCraft document it carries	इसमें मौजूद VectorCraft डॉक्यूमेंट
+@msg	what the app that wrote it keeps in it for itself	वह जो इसे लिखने वाला ऐप अपने लिए इसमें रखता है

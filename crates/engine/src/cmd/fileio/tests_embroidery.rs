@@ -1587,3 +1587,47 @@ fn overwrite_losses_lists_every_loss_and_touches_nothing() {
     assert!(e.contains("; 2 more"), "the refusal quotes three: {e}");
     std::fs::remove_dir_all(d).ok();
 }
+
+/// A PDF opened in part (one of its pages, another box, without its layers) and a `.ai` another app
+/// wrote are losses too: writing over the file is refused, in words that name what was left out,
+/// and nothing is written; `acknowledgeLoss` writes it. Opened whole, the PDF is written over at once.
+#[test]
+fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
+    let d = std::env::temp_dir().join(format!("vc-opened-in-part-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = at("three.pdf");
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    // A .ai as another app writes one: a PDF without the VectorCraft document.
+    let other_app = at("other-app.ai");
+    s.execute("document.export", &json!({"path": other_app, "format": "pdf", "preserveEditing": false})).unwrap();
+    let other_bytes = std::fs::read(&other_app).unwrap();
+    let cases = [
+        (pdf.clone(), json!({"pages": "2"}), PAGES_NOT_OPENED_NOTE),
+        (pdf.clone(), json!({"cropTo": "media"}), OUTSIDE_THE_BOX_NOTE),
+        (pdf.clone(), json!({"layers": false}), LAYERS_LEFT_OUT_NOTE),
+        (other_app.clone(), json!({}), OTHER_APP_AI_NOTE),
+    ];
+    for (file, mut open, note) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        for (cmd, params) in [("document.exportPdf", json!({"path": file})), ("document.export", json!({"path": file, "format": "pdf"}))] {
+            let e = match s.execute(cmd, &params) {
+                Ok(r) => panic!("{open} {cmd}: written: {r}"),
+                Err(e) => e.to_string(),
+            };
+            assert!(e.contains(note) && e.contains("acknowledgeLoss: true"), "{open} {cmd}: {e}");
+            let before = if file == other_app { &other_bytes } else { &bytes };
+            assert_eq!(&std::fs::read(&file).unwrap(), before, "{open} {cmd}: nothing written");
+        }
+    }
+    s.execute("document.export", &json!({"path": other_app, "format": "pdf", "acknowledgeLoss": true})).unwrap();
+    assert_ne!(std::fs::read(&other_app).unwrap(), other_bytes, "acknowledgeLoss writes");
+    s.execute("document.open", &json!({"path": pdf})).unwrap();
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    std::fs::remove_dir_all(d).ok();
+}

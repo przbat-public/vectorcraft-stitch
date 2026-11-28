@@ -337,10 +337,15 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     // VectorCraft Stitch: the heading leads with what is lost.
     let message = crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", &name)]);
     let not_written = losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE);
+    // VectorCraft Stitch: a PDF opened in part, or a .ai another app wrote, left out what the person
+    // chose to leave out or what that app keeps for itself, not only what VectorCraft can't read yet.
+    let in_part = losses.iter().any(|n| fileio::OPENED_IN_PART_NOTES.contains(&n.as_str()));
     let frame = if not_written {
         crate::et!(
             "VectorCraft can't write this file again as it is ({what}), so replacing it loses it for good. Save under another name to keep it."
         )
+    } else if in_part {
+        crate::et!("Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.")
     } else {
         tl!("Opening it left out what VectorCraft can't read yet ({what}), so replacing it loses that for good. Save under another name to keep it.")
     };
@@ -348,6 +353,8 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     // VectorCraft Stitch: the line over the question's list of what is lost.
     let intro = if not_written {
         crate::et!("VectorCraft can't write this file again as it is:")
+    } else if in_part {
+        crate::et!("Opening it left out:")
     } else {
         crate::et!("Opening it left out what VectorCraft can't read yet:")
     };

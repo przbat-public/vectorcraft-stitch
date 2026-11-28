@@ -7480,3 +7480,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 embroidery	That would be more than {count} area changes, the most a design takes	To byłoby ponad {count} nadpisań obszarów, a wzór przyjmuje najwyżej tyle
 # VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
 embroidery	Nothing was written: “{name}” is as it was.	Nic nie zapisano: plik „{name}” jest bez zmian.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Po zastąpieniu pliku „{name}” to przepadnie na zawsze

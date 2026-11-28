@@ -7206,3 +7206,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 embroidery	That would be more than {count} area changes, the most a design takes	디자인 하나에 허용되는 최대 {count}개의 영역 변경을 넘게 됩니다
 # VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
 embroidery	Nothing was written: “{name}” is as it was.	아무것도 기록되지 않았습니다. “{name}”은(는) 그대로입니다.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	“{name}”을(를) 바꾸면 다음 내용이 영구히 사라집니다

@@ -9110,3 +9110,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 embroidery	That would be more than {count} area changes, the most a design takes	Det skulle bli fler än {count} områdesändringar, det mesta en design tar
 # VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
 embroidery	Nothing was written: “{name}” is as it was.	Inget skrevs: ”{name}” är oförändrad.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Om du ersätter ”{name}” går detta förlorat för alltid

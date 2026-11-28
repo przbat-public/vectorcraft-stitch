@@ -7371,3 +7371,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 embroidery	That would be more than {count} area changes, the most a design takes	Това биха били над {count} промени на области – най-многото, които приема един дизайн
 # VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
 embroidery	Nothing was written: “{name}” is as it was.	Нищо не е записано: „{name}“ е както преди.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Замяната на „{name}“ губи това завинаги

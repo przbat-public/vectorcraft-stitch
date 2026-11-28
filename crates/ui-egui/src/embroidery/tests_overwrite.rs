@@ -648,6 +648,33 @@ fn cancel_on_the_question_brings_back_its_dialog() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The heading of the question before writing over the file named `name`.
+fn heading(name: &str) -> String {
+    crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", name)])
+}
+
+/// Save as PDF's save panel answering the opened file's name without its extension: the extension
+/// the app adds names the file the document was opened from, which the panel didn't ask about, and
+/// the one question then is the question before writing over it, whose heading leads with the loss,
+/// not the question whether to replace the file followed by it. The file is untouched until OK.
+#[test]
+fn a_name_completed_to_the_opened_file_asks_one_question() {
+    let d = dir("one-question");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "design.pdf");
+    let typed = path_in(&d, "design");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    crate::dialogs::open_save_pdf(&mut app, &json!({})).unwrap();
+    let _ = dialogs::confirm(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "one question, the loss's");
+    assert_eq!(app.ui.dialog.as_ref().unwrap().str("message"), heading("design.pdf"));
+    assert_eq!(read(&path), AS_OPENED, "nothing written before OK");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC));
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
 /// question open when it closes), and OK writes the image; another file is written at once.
 #[test]

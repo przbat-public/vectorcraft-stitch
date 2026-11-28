@@ -90,10 +90,21 @@ fn pick_finished(app: &mut VectorcraftApp, pick: &FilePick, finish: impl Fn(&str
     }
     let (picked, file_type) = crate::picks::save_with_type(app, pick).ok_or("cancelled")?;
     let path = finish(&picked, file_type.as_deref());
-    if path != picked && crate::picks::ask_to_replace(app, crate::picks::PickRequest::Save(pick.clone()), &picked, file_type.as_deref(), &path) {
+    // VectorCraft Stitch: not about the file the document was opened from when writing over it
+    // loses something: the route asks about that next, naming the loss, so one question is asked.
+    if path != picked
+        && !loses_writing(app, &path)
+        && crate::picks::ask_to_replace(app, crate::picks::PickRequest::Save(pick.clone()), &picked, file_type.as_deref(), &path)
+    {
         return Err("cancelled".into());
     }
     Ok(path)
+}
+
+/// VectorCraft Stitch: does writing `path` over the file the active document was opened from lose
+/// something? Every route that writes such a name asks about that ([`ask_before_losing`]).
+fn loses_writing(app: &VectorcraftApp, path: &str) -> bool {
+    app.session.active().is_some_and(|st| fileio::overwrite_losses(st, path, &json!({})).is_some())
 }
 
 /// `path` as typed in a save panel: kept when it ends in `ext` or its extension names a format
@@ -324,7 +335,8 @@ pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, command: &
     let shown: Vec<String> = losses.iter().map(|n| crate::i18n::message(crate::i18n::current(), n)).collect();
     let what = fileio::losses_summary(&shown);
     let name = fileio::file_name(path);
-    let message = crate::i18n::fmt(tl!("Replace “{name}”, the file this document was opened from?"), &[("name", &name)]);
+    // VectorCraft Stitch: the heading leads with what is lost.
+    let message = crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", &name)]);
     let frame = if losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE) {
         crate::et!(
             "VectorCraft can't write this file again as it is ({what}), so replacing it loses it for good. Save under another name to keep it."

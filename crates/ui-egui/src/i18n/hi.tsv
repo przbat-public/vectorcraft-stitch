@@ -9004,3 +9004,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 embroidery	That would be more than {count} area changes, the most a design takes	इससे {count} से अधिक क्षेत्र बदलाव हो जाएँगे, जितने अधिकतम एक डिज़ाइन लेता है
 # VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
 embroidery	Nothing was written: “{name}” is as it was.	कुछ भी नहीं लिखा गया: “{name}” जैसी थी वैसी ही है।
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	“{name}” को रिप्लेस करने से यह हमेशा के लिए खो जाएगा

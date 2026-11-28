@@ -39,6 +39,8 @@ const PES_MAGIC: &[u8] = b"#PES";
 const PNG_SIGNATURE: &[u8] = b"\x89PNG";
 /// Save for Office Documents' resolution in the tests, pixels per inch (its smallest choice).
 const OFFICE_PPI: u32 = 72;
+/// Another of its resolutions, which isn't its default, pixels per inch.
+const OFFICE_PPI_CHANGED: u32 = 300;
 /// The kind of the Text Export Options dialog (`dialogs/text_export.rs`, a private module).
 const TEXT_EXPORT: &str = "txtOptions";
 /// The kind of the Print dialog (`dialogs/print.rs`, whose kind is the dialogs' own).
@@ -253,8 +255,7 @@ fn save_as_pdf_over_the_opened_file_asks_first() {
         assert!(r.get("pending").is_none() && read(&other).starts_with(PDF_MAGIC), "{name}: another file is written at once: {r}");
         assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert_eq!(runs_on_ok(&app), "file.export.pdf", "{name}");
-        // Cancel.
-        app.ui.dialog = None;
+        dialogs::cancel(&mut app);
         crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
         assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{name}");
         assert!(question(&app).contains(note), "{name}: {}", question(&app));
@@ -575,6 +576,75 @@ fn a_click_or_key_as_the_question_shows_answers_nothing() {
     f.next(&mut app, vec![key(egui::Key::Escape, true)]);
     assert_ne!(kind(&app), Some(LOSS_QUESTION), "Escape closes it at once");
     assert_eq!(read(&path), AS_OPENED, "writing nothing");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The fields of `d` but its own state (`__` fields).
+fn options(d: &Dialog) -> serde_json::Map<String, Value> {
+    d.fields.iter().filter(|(k, _)| !k.starts_with("__")).map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
+/// Open the dialog of `kind` on the document marked as opened from `path`, writing there: Save PDF
+/// and Save for Web given the path, Save for Office Documents and Text Export Options with their
+/// fields (two of Save for Office's changed from its defaults), and Print, whose save panel picks
+/// the path.
+fn open_writing_over(app: &mut VectorcraftApp, kind: &str, path: &str) {
+    match kind {
+        SAVE_PDF_DIALOG => crate::dialogs::open_save_pdf(app, &json!({"path": path})).map(|_| ()).unwrap(),
+        PRINT_DIALOG => app.run("file.print", json!({})).map(|_| ()).unwrap(),
+        dialogs::save_for_web::KIND => {
+            crate::dialogs::save_for_web::open(app).unwrap();
+            let fields = &mut app.ui.dialog.as_mut().unwrap().fields;
+            fields.insert("path".into(), json!(path));
+            fields.insert("format".into(), json!("png24"));
+        }
+        TEXT_EXPORT => {
+            let fields = json!({"format": "txt", "path": path, "encoding": "utf8", "lineEndings": "lf", "selectionOnly": false});
+            app.ui.dialog = Some(Dialog::new(TEXT_EXPORT, fields));
+        }
+        _ => {
+            let fields = json!({"ppi": OFFICE_PPI_CHANGED, "transparent": true, "artboard": 0, "path": path});
+            app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
+        }
+    }
+    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(kind));
+}
+
+/// Cancel on the question a dialog's OK raised shows that dialog again, with the options it had,
+/// and the status bar says that nothing was written; so does Escape. For the Save PDF, Save for
+/// Office Documents, Text Export Options, Print and Save for Web dialogs.
+#[test]
+fn cancel_on_the_question_brings_back_its_dialog() {
+    let d = dir("cancel-back");
+    let dialogs_writing = [
+        (SAVE_PDF_DIALOG, "opened.pdf"),
+        (dialogs::office_export::KIND, "opened.png"),
+        (TEXT_EXPORT, "opened.txt"),
+        (PRINT_DIALOG, "opened.pdf"),
+        (dialogs::save_for_web::KIND, "opened.png"),
+    ];
+    for (dialog, name) in dialogs_writing {
+        for escape in [false, true] {
+            let mut app = app();
+            let path = marked_as_opened(&mut app, &d, name);
+            // Type, so that Text Export has some to write.
+            app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+            let mut f = Frames::new(&mut app);
+            open_writing_over(&mut app, dialog, &path);
+            let before = options(app.ui.dialog.as_ref().unwrap());
+            assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{dialog}");
+            if escape {
+                f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+            } else {
+                dialogs::cancel(&mut app);
+            }
+            let back = app.ui.dialog.as_ref().filter(|d| d.kind == dialog).map(options);
+            assert_eq!(back, Some(before), "{dialog}, Escape {escape}: the dialog again, its options as they were");
+            assert_eq!(read(&path), AS_OPENED, "{dialog}: nothing written");
+            let said = crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", name)]);
+            assert_eq!(app.ui.status, said, "{dialog}: the status bar says so");
+        }
+    }
     std::fs::remove_dir_all(d).ok();
 }
 

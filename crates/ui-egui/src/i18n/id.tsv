@@ -7382,3 +7382,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	objek dinamis: edit di “Digitalkan gambar…” (Objek › Image Trace)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Itu akan menjadi lebih dari {count} perubahan area, batas yang diterima satu desain
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Tidak ada yang ditulis: “{name}” tetap seperti semula.

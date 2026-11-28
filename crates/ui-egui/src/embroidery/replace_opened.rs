@@ -8,7 +8,9 @@
 //! has no default button, since people must read it before they answer, so Enter answers nothing,
 //! not even on a button that has the keyboard. Its buttons answer only once it is armed, as the Live
 //! bar's question is: a click or key meant for what came before it answers nothing. Escape and
-//! Cancel close it and write nothing; OK writes the file.
+//! Cancel close it and write nothing, which the status bar says, and show again the dialog whose OK
+//! asked it (Save PDF, Save for Office Documents, Text Export Options, Print, Save for Web), with the
+//! options it had. OK writes the file.
 //!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
 //! fork's own files, so that upstream files carry only hooks into it.
@@ -33,10 +35,19 @@ pub(crate) const SPEC: DialogSpec =
     DialogSpec { heading: |d| d.str("message"), body_with_actions: Some(body), confirm, ok: None, max_width: Some(420.0), ..DialogSpec::FORM };
 
 /// Ask `message`, with `detail` under it (both in the interface language), before writing `path`;
-/// OK runs `command` with `params`.
+/// OK runs `command` with `params`. Over the dialog open now, as it is, which Cancel shows again:
+/// the dialog whose OK runs the route asks while it is still open.
 pub(crate) fn ask(app: &mut VectorcraftApp, message: &str, detail: &str, path: &str, command: &str, params: Value) {
-    let fields = json!({"message": message, "detail": detail, "path": path, "__command": command, "__params": params});
+    let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
+    let fields = json!({"message": message, "detail": detail, "path": path, "__command": command, "__params": params, crate::dialogs::PARENT: under});
     app.ui.dialog = Some(Dialog::new(KIND, fields));
+}
+
+/// Cancel or Escape on question `d`, which closes as any dialog does (showing the dialog it was
+/// asked over again): the status bar says that nothing was written.
+pub(crate) fn cancelled(app: &mut VectorcraftApp, d: &Dialog) {
+    let name = vectorcraft_engine::cmd::fileio::file_name(&d.str("path"));
+    app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &name)]));
 }
 
 /// The field that holds when the question first showed, in seconds of egui's clock.

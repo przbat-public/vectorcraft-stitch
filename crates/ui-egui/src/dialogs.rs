@@ -587,6 +587,10 @@ pub fn cancel(app: &mut VectorcraftApp) {
         if d.kind == safe_mode::STOPPED {
             safe_mode::cancel_stopped(app);
         }
+        // VectorCraft Stitch: the question before writing over the opened file says nothing was written.
+        if d.kind == crate::embroidery::replace_opened::KIND {
+            crate::embroidery::replace_opened::cancelled(app, &d);
+        }
         // The growth question's Cancel button is its Stop button.
         if d.kind == script_run::GROWTH_KIND {
             app.session.script_request_stop();

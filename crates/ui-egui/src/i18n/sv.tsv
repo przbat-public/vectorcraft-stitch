@@ -9108,3 +9108,5 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	ett dynamiskt objekt: redigera det i ”Digitalisera bild…” (Objekt › Bildkalkering)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Det skulle bli fler än {count} områdesändringar, det mesta en design tar
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Inget skrevs: ”{name}” är oförändrad.

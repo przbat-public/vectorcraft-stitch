@@ -459,7 +459,10 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     show_waiting(app);
     quit_once_answered(app);
     drop_carried_yes(app);
-    if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
+    // The question, or a dialog over it that shows it again (the question whether to replace another
+    // file), keeps what had the keyboard before the question.
+    let over = |d: &Dialog| app.embroidery.replace.as_ref().is_some_and(|q| holds(d, q.id));
+    if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND || over(d)) {
         return;
     }
     let Some((back, layer)) = ctx.data_mut(|m| m.get_temp::<(Option<egui::Id>, egui::LayerId)>(focus_back_id())) else { return };
@@ -787,6 +790,8 @@ fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
 fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending) -> DialogResult {
     q.shown = None;
     q.armed = false;
+    // Shown again, Cancel is given the keyboard again.
+    q.focused = false;
     let pick = crate::io::copy_name_pick(app, &q.route.ext);
     let (id, again) = (q.id, pick.clone());
     let later = crate::picks::Entry::Call(std::rc::Rc::new(move |app: &mut VectorcraftApp| answered_later(app, id, &again)));

@@ -1406,6 +1406,43 @@ fn the_question_shown_again_waits_its_arming_time() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The question whether to replace another file, which Save As…'s panel raised over the question,
+/// cancelled: the question shows again with Cancel given the keyboard, and what had the keyboard
+/// before the question is remembered meanwhile, so that after Escape the app's control has it back.
+#[test]
+fn the_keyboard_comes_back_after_a_question_over_the_question() {
+    let d = dir("focus-over");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    std::fs::write(path_in(&d, "other.pdf"), AS_OPENED).unwrap();
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let mut f = Frames::new(&mut app);
+    let nodes = f.next(&mut app, vec![]);
+    let control = nodes.iter().find(|(_, n)| n.role() == Role::Button).map(|(id, _)| *id).expect("a button in the app");
+    f.next(&mut app, vec![focus(control)]);
+    f.next(&mut app, vec![]);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    let nodes = f.next(&mut app, vec![]);
+    let typed = path_in(&d, "other");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    click(&mut f, &mut app, middle(button(&nodes, SAVE_AS).1));
+    assert_eq!(kind(&app), Some(crate::dialogs::confirm::REPLACE), "asked whether to replace other.pdf");
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![]);
+    dialogs::cancel(&mut app);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let cancel_has_it = focused(&f) == Some(button(&nodes, "Cancel").0);
+    f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![]);
+    assert_eq!((cancel_has_it, focused(&f)), (true, Some(control)), "Cancel has the keyboard, then the app's control again");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

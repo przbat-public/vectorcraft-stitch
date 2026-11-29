@@ -1318,6 +1318,31 @@ fn a_background_export_asks_about_and_writes_what_it_encoded() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save As… on a background export's question writes the files it encoded under the name picked
+/// (the project owner's choice), as Replace Anyway writes them under the export's: the rectangle
+/// drawn while it ran is not in them, each artboard has its file, and the opened file is as it was.
+#[test]
+fn a_background_exports_save_as_writes_what_it_encoded() {
+    let d = dir("background-save-as");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let (x, y, side) = LATE_RECT;
+    app.run("shape.rectangle", json!({"x": x, "y": y, "width": side, "height": side})).unwrap();
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION));
+    panel_answering(&mut app, Some(path_in(&d, "copy.png")));
+    super::replace_opened::choose_save_as(&mut app).unwrap();
+    crate::background::wait_all(&mut app);
+    let copy = image::load_from_memory(&std::fs::read(path_in(&d, "copy-Front.png")).unwrap_or_default()).map(|i| i.to_rgba8());
+    let copy = copy.expect("the Front artboard's copy written");
+    let (px, py) = INSIDE_LATE_RECT;
+    assert_ne!(copy.get_pixel(px, py).0[..3], MARKED_RGB, "the rectangle drawn while it ran is not in it");
+    assert!(std::fs::metadata(path_in(&d, "copy-Back.png")).is_ok(), "the Back artboard's copy too");
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// What a raster export notes about an image it couldn't decode (`vectorcraft_render`'s words).
 const UNDECODED: &str = "an image couldn't be decoded and is missing from the picture";
 /// The side of the picture placed in the notes' test, pixels.

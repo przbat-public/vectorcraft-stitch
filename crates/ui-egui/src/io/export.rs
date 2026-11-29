@@ -99,10 +99,12 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             // VectorCraft Stitch: the files named, one of them the opened file asks first (`ASKS_ABOUT`),
             // and what the encoder made, with its notes, kept for the question.
             let hit = opened.as_ref().and_then(|opened| enc.named(&doc, &path).into_iter().map(|(n, _)| n).find(|n| opened.lost_by(n)));
-            if let Some(name) = hit {
+            if let Some(name) = hit
+                && let Some(record) = opened.clone()
+            {
                 // A poisoned slot keeps nothing: the question then writes nothing.
                 if let Ok(mut slot) = keep.lock() {
-                    *slot = Some(crate::embroidery::replace_opened::Encoded { doc: doc.clone(), enc });
+                    *slot = Some(crate::embroidery::replace_opened::Encoded { doc: doc.clone(), enc, record });
                 }
                 return Ok(json!({ ASKS_ABOUT: name }));
             }
@@ -116,7 +118,8 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     };
     let enabled = app.session.prefs.background_export;
     let failed = target.clone();
-    // VectorCraft Stitch: the route the question's Replace Anyway runs again.
+    // VectorCraft Stitch: the question's route: the export's params and path, whose extension its
+    // Save As… picks a name for (both its answers write what the export encoded).
     let asked_again = again.clone();
     let mut r = background::run_with_progress(app, enabled, label, None, Some(progress), work, move |app, r| {
         // A file written before the Cancel arrived is reported as written.

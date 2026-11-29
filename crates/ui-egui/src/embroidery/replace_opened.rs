@@ -80,12 +80,15 @@ pub(crate) struct Route {
 }
 
 /// What a background export encoded, kept for its question: the files, named as the export names
-/// them under a path ([`Encoded::named`]), and the encoder's notes.
+/// them under a path ([`Encoded::named`]), the encoder's notes, and the exporting document's record
+/// of the file it was opened from.
 pub(crate) struct Encoded {
     /// The document as it was exported: its artboards name the files.
     pub(crate) doc: std::sync::Arc<vectorcraft_doc::Document>,
     /// What the encoder made, and its notes.
     pub(crate) enc: vectorcraft_engine::cmd::fileio::Encoded,
+    /// The file the exporting document was opened from, and what writing over it loses.
+    pub(crate) record: vectorcraft_engine::cmd::fileio::OpenedLosses,
 }
 
 impl Encoded {
@@ -307,7 +310,9 @@ fn dialog_under(q: &Pending) -> Option<Dialog> {
 
 /// Ask, for document `doc`, whether to write `files`, which a background export encoded when it was
 /// started and which go over `path`, the file `doc` was opened from: Replace Anyway writes them as
-/// they are; Save As… runs `route` again under another name. Asked from the export's completion, it
+/// they are, and Save As… under the name picked (the project owner's choices, 2026-11-28 and
+/// 2026-11-29: edits made since are in neither), for a file of `route`'s extension. Asked from the
+/// export's completion, it
 /// takes no dialog under it and waits its turn as every question does ([`show_or_wait`]): while any
 /// dialog is open, as messages from background work wait.
 pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, route: Route, files: Encoded) {
@@ -662,6 +667,23 @@ fn write_encoded(app: &mut VectorcraftApp, files: &Encoded, path: &str) -> Dialo
     Ok(json!({ "path": first }))
 }
 
+/// Save As… on a background export's question, for document `doc`: `files`, as the export encoded
+/// them, written under `path`, picked in Save As…'s panel, as Replace Anyway writes them under the
+/// export's own. When one of them, so named, is the file the document was opened from, the question
+/// asks again about it, for the same files under that name.
+fn write_encoded_as(app: &mut VectorcraftApp, doc: u64, mut route: Route, files: Encoded, path: &str) -> DialogResult {
+    // The question's own dialog: it is answered.
+    app.ui.dialog = None;
+    let hit = files.named(path).into_iter().map(|(n, _)| n).find(|n| files.record.lost_by(n));
+    let Some(hit) = hit else { return write_encoded(app, &files, path) };
+    let words = crate::io::loss_words(files.record.losses(), &hit);
+    if let Some(o) = route.params.as_object_mut() {
+        o.insert("path".into(), json!(path));
+    }
+    ask_encoded(app, words, &hit, doc, route, files);
+    Ok(json!({ "pending": KIND }))
+}
+
 /// Make document `uid` the active one, as a save panel's answer does for what asked → false when it
 /// is gone.
 fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
@@ -722,8 +744,12 @@ fn answered_later(app: &mut VectorcraftApp, id: u64, pick: &crate::FilePick) {
 }
 
 /// Write question `q`'s route under `path`, picked in Save As…'s panel, the dialog the question was
-/// asked over shown again first.
+/// asked over shown again first; a background export's question writes what the export encoded
+/// instead ([`write_encoded_as`]).
 fn write_elsewhere(app: &mut VectorcraftApp, q: Pending, path: String) -> DialogResult {
+    if let Some(files) = q.encoded {
+        return write_encoded_as(app, q.doc, q.route, files, &path);
+    }
     let under = dialog_under(&q);
     let Route { command, mut params, ext } = q.route;
     if let Some(o) = params.as_object_mut() {

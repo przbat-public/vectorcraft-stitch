@@ -33,8 +33,9 @@ pub use open::{
 pub(crate) use open::{open_file, opened_with_notes};
 pub use save::{ask_format_options, ask_pdf_options, remember_active_artboard, remember_view, save, save_pdf};
 pub(crate) use save::{export_path, is_web, report_saved, target_path, write_named, write_reporting, write_to};
-// VectorCraft Stitch: the question's Save As… picks a name of its own.
-pub(crate) use save::{copy_name_pick, pick_named};
+// VectorCraft Stitch: the question's Save As… picks a name of its own, and asks again in the
+// question's words when the name picked is the opened file.
+pub(crate) use save::{copy_name_pick, loss_words, pick_named};
 // VectorCraft Stitch: the alert of a background export's write that the question's Replace Anyway made.
 pub(crate) use save::report_write_error;
 #[cfg(test)]

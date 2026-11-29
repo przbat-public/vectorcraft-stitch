@@ -634,7 +634,11 @@ pub fn confirm(app: &mut VectorcraftApp) -> DialogResult {
     missing_fonts::requeue_replaced(app);
     let Some(d) = app.ui.dialog.clone() else { return Err("no dialog open".into()) };
     // A file dialog it shows off the UI thread confirms the dialog as it is again.
-    let r = crate::picks::as_entry(app, || crate::picks::Entry::Confirm(Box::new(d.clone())), |app| (spec(&d.kind).confirm)(app, &d));
+    // VectorCraft Stitch: and a question about writing over the opened file that this OK asks takes
+    // this dialog under it (`replace_opened::confirming`).
+    let r = crate::embroidery::replace_opened::confirming(app, Some(&d.kind), |app| {
+        crate::picks::as_entry(app, || crate::picks::Entry::Confirm(Box::new(d.clone())), |app| (spec(&d.kind).confirm)(app, &d))
+    });
     settle(app);
     r
 }

@@ -30,6 +30,11 @@
 //! closes with its document, writing nothing, and answers only on it. Each question has an id of its
 //! own ([`Pending::id`]), in its dialog too: a dialog answers only the question it was shown for, and
 //! Save As…'s panel, answering later, only its own question, writing nothing once that has gone.
+//!
+//! The questions show one at a time, in the order asked ([`ask`]): one asked while another shows or
+//! waits, while a dialog other than the one whose OK ran its route is open (which keeps its fields
+//! and its preview), or while a file dialog is, waits its turn; so does one another dialog took the
+//! place of, first, to show again once that dialog has closed.
 
 use serde_json::{Value, json};
 
@@ -99,6 +104,9 @@ pub(crate) struct Pending {
     /// The files a background export encoded when it was started, which Replace Anyway writes as
     /// they are (the project owner's choice): edits made since are not in them.
     encoded: Option<Encoded>,
+    /// The dialog it was asked over, as it was: the one whose OK ran its route ([`ask`]), which Cancel
+    /// shows again and the route runs again under; none for a question that waited for another.
+    under: Option<Value>,
 }
 
 /// The question waiting for an answer, if any (for the tests: the app's own code reads its field).
@@ -188,29 +196,64 @@ pub(crate) fn asks_next(app: &VectorcraftApp) -> bool {
 pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can answer this question; an agent can only cancel it";
 
 /// Ask with `words` before writing `path` for the active document; Replace Anyway runs `command`
-/// with `params` on it. Over the dialog open now, as it is, which Cancel shows again: the dialog
-/// whose OK runs the route asks while it is still open. The dialog holds the words for an agent to
-/// read; the app keeps what it runs ([`Pending`]).
+/// with `params` on it. The dialog whose OK runs the route, still open as it asks ([`confirming`]),
+/// goes under the question as it is, which Cancel shows again. The question waits its turn
+/// ([`show_or_wait`]) while another shows or waits, while any other dialog is open (it takes no
+/// dialog's place: that one keeps its fields and its preview), or while a file dialog is. The dialog
+/// holds the words for an agent to read; the app keeps what it runs ([`Pending`]).
 pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, route: Route) {
     let Some(doc) = app.session.active().map(|st| st.uid) else { return };
-    let under = app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok());
-    let q = new_pending(app, doc, words, path, route, None);
-    show(app, q, under);
+    let running = app.embroidery.running_ok.as_deref();
+    let own = app.ui.dialog.as_ref().is_some_and(|d| d.kind != KIND && running == Some(d.kind.as_str()));
+    let under = if own { app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok()) } else { None };
+    let q = new_pending(app, doc, words, path, route, None, under);
+    show_or_wait(app, q);
 }
 
-/// The question about `path` for document `doc`, as it is first asked, with an id of its own.
-fn new_pending(app: &mut VectorcraftApp, doc: u64, words: Words, path: &str, route: Route, encoded: Option<Encoded>) -> Pending {
+/// Run `f`, the OK of a dialog of kind `kind` (`dialogs::confirm`, marked), or a question's route run
+/// again under that dialog ([`rerun`]; none: under none): a question asked meanwhile takes that
+/// dialog under it ([`ask`]).
+pub(crate) fn confirming<R>(app: &mut VectorcraftApp, kind: Option<&str>, f: impl FnOnce(&mut VectorcraftApp) -> R) -> R {
+    let was = std::mem::replace(&mut app.embroidery.running_ok, kind.map(str::to_string));
+    let r = f(app);
+    app.embroidery.running_ok = was;
+    r
+}
+
+/// The question about `path` for document `doc`, as it is first asked, with an id of its own, over
+/// the dialog `under` (as it was).
+fn new_pending(
+    app: &mut VectorcraftApp,
+    doc: u64,
+    words: Words,
+    path: &str,
+    route: Route,
+    encoded: Option<Encoded>,
+    under: Option<Value>,
+) -> Pending {
     app.embroidery.questions_asked = app.embroidery.questions_asked.wrapping_add(1);
     let id = app.embroidery.questions_asked;
-    Pending { id, doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded }
+    Pending { id, doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded, under }
 }
 
-/// Show question `q`, over the dialog `under` (as it was, which Cancel shows again).
-fn show(app: &mut VectorcraftApp, q: Pending, under: Option<Value>) {
+/// Show question `q` now, or keep it waiting its turn while another question shows or waits, a
+/// dialog is open or a file dialog is.
+fn show_or_wait(app: &mut VectorcraftApp, q: Pending) {
+    let held_back =
+        app.embroidery.replace.is_some() || !app.embroidery.replace_waiting.is_empty() || app.ui.dialog.is_some() || app.file_dialog_open();
+    if held_back {
+        app.embroidery.replace_waiting.push(q);
+    } else {
+        show(app, q);
+    }
+}
+
+/// Show question `q`, over the dialog it was asked over (as it was, which Cancel shows again).
+fn show(app: &mut VectorcraftApp, q: Pending) {
     let w = &q.words;
     let fields = json!({
         "message": w.message, "detail": w.detail, "intro": w.intro, "losses": w.losses, "path": q.path,
-        crate::dialogs::PARENT: under, ID: q.id,
+        crate::dialogs::PARENT: q.under, ID: q.id,
     });
     app.ui.dialog = Some(Dialog::new(KIND, fields));
     app.embroidery.replace = Some(q);
@@ -221,31 +264,54 @@ fn question_id(d: &Dialog) -> Option<u64> {
     (d.kind == KIND).then(|| d.fields.get(ID).and_then(Value::as_u64)).flatten()
 }
 
-/// Ask, for document `doc`, whether to write `files`, which a background export encoded when it was
-/// started and which go over `path`, the file `doc` was opened from: Replace Anyway writes them as
-/// they are; Save As… runs `route` again under another name. Asked from the
-/// export's completion, it waits while any dialog is open, as messages from background work wait
-/// (it takes no dialog's place), and shows over none.
-pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, route: Route, files: Encoded) {
-    let q = new_pending(app, doc, words, path, route, Some(files));
-    if app.ui.dialog.is_some() || app.embroidery.replace.is_some() {
-        app.embroidery.replace_waiting.push(q);
-    } else {
-        show(app, q, None);
+/// The most dialogs over the question looked through for it ([`holds`]): the question whether to
+/// replace another file is the one dialog shown over it, with the question under it, so a few more
+/// are plenty (an estimate).
+const MOST_OVER: usize = 4;
+
+/// Does dialog `d` hold question `id`: is it the question's dialog, or one shown over it that shows it
+/// again when it closes (the question whether to replace another file)?
+fn holds(d: &Dialog, id: u64) -> bool {
+    if question_id(d) == Some(id) {
+        return true;
     }
+    let mut under = crate::dialogs::parent(d);
+    for _ in 0..MOST_OVER {
+        let Some(u) = under else { return false };
+        if question_id(&u) == Some(id) {
+            return true;
+        }
+        under = crate::dialogs::parent(&u);
+    }
+    false
 }
 
-/// The next question that waited for no dialog to be open, once none is (each frame); one whose
-/// document has closed meanwhile is let go, saying that nothing was written.
+/// The dialog question `q` was asked over, as it was.
+fn dialog_under(q: &Pending) -> Option<Dialog> {
+    q.under.as_ref().and_then(|v| serde::Deserialize::deserialize(v).ok())
+}
+
+/// Ask, for document `doc`, whether to write `files`, which a background export encoded when it was
+/// started and which go over `path`, the file `doc` was opened from: Replace Anyway writes them as
+/// they are; Save As… runs `route` again under another name. Asked from the export's completion, it
+/// takes no dialog under it and waits its turn as every question does ([`show_or_wait`]): while any
+/// dialog is open, as messages from background work wait.
+pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, route: Route, files: Encoded) {
+    let q = new_pending(app, doc, words, path, route, Some(files), None);
+    show_or_wait(app, q);
+}
+
+/// The questions that waited, in the order asked, once none shows and no dialog or file dialog is
+/// open (each frame): the first whose document is still open shows; those whose document has closed
+/// meanwhile are let go, saying that nothing was written.
 fn show_waiting(app: &mut VectorcraftApp) {
-    if app.ui.dialog.is_some() || app.embroidery.replace.is_some() || app.embroidery.replace_waiting.is_empty() {
-        return;
-    }
-    let q = app.embroidery.replace_waiting.remove(0);
-    if app.session.documents().iter().any(|d| d.uid == q.doc) {
-        show(app, q, None);
-    } else {
-        nothing_written(app, &q.path);
+    while app.embroidery.replace.is_none() && app.ui.dialog.is_none() && !app.file_dialog_open() && !app.embroidery.replace_waiting.is_empty() {
+        let q = app.embroidery.replace_waiting.remove(0);
+        if app.session.documents().iter().any(|d| d.uid == q.doc) {
+            show(app, q);
+        } else {
+            nothing_written(app, &q.path);
+        }
     }
 }
 
@@ -349,7 +415,7 @@ fn focus_back_id() -> egui::Id {
 /// question's window is still egui's modal layer, as it is for a frame after it closes: the controls
 /// behind it drop the keyboard then.
 pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
-    close_with_its_document(app);
+    follow_its_dialog(app);
     show_waiting(app);
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
         return;
@@ -367,19 +433,25 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     }
 }
 
-/// The question closes when its document does, writing nothing, which the status bar says; and the
-/// app lets go of it once no dialog is open (another took its place).
-fn close_with_its_document(app: &mut VectorcraftApp) {
+/// The question showing follows its document and its dialog: it closes when its document does,
+/// writing nothing, which the status bar says; when another dialog took its place, it waits its turn
+/// again, first, and shows once that dialog has closed ([`show_waiting`]), waiting its arming time
+/// again.
+fn follow_its_dialog(app: &mut VectorcraftApp) {
     let Some(q) = &app.embroidery.replace else { return };
+    let held = app.ui.dialog.as_ref().is_some_and(|d| holds(d, q.id));
     if !app.session.documents().iter().any(|d| d.uid == q.doc) {
         let path = q.path.clone();
         app.embroidery.replace = None;
-        if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
+        if held {
             app.ui.dialog = None;
         }
         nothing_written(app, &path);
-    } else if app.ui.dialog.is_none() {
-        app.embroidery.replace = None;
+    } else if !held && let Some(mut q) = app.embroidery.replace.take() {
+        q.shown = None;
+        q.armed = false;
+        q.focused = false;
+        app.embroidery.replace_waiting.insert(0, q);
     }
 }
 
@@ -525,23 +597,24 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
         return Ok(Value::Null);
     }
     if q.save_as {
-        return save_elsewhere(app, q, d);
+        return save_elsewhere(app, q);
     }
     if let Some(files) = &q.encoded {
         app.ui.dialog = None;
         return write_encoded(app, files);
     }
+    let under = dialog_under(&q);
     let Route { command, params, .. } = q.route;
-    rerun(app, crate::dialogs::parent(d), |app| app.run(&command, params))
+    rerun(app, under, |app| app.run(&command, params))
 }
 
 /// Run the route again with `under`, the dialog the question was asked over, shown again first, so
-/// that it isn't lost: a question asked again takes it as its own, a write that fails leaves it
-/// open, and one that succeeds closes it if it is still the open dialog, as its own OK does.
+/// that it isn't lost: a question asked again takes it under it ([`confirming`]), a write that fails
+/// leaves it open, and one that succeeds closes it if it is still the open dialog, as its own OK does.
 fn rerun(app: &mut VectorcraftApp, under: Option<Dialog>, run: impl FnOnce(&mut VectorcraftApp) -> DialogResult) -> DialogResult {
     let kind = under.as_ref().map(|d| d.kind.clone());
     app.ui.dialog = under;
-    let r = run(app);
+    let r = confirming(app, kind.as_deref(), run);
     if r.is_ok()
         && let Some(kind) = kind
         && app.ui.dialog.as_ref().is_some_and(|d| d.kind == kind)
@@ -576,14 +649,14 @@ fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
 /// so that it asks again too. The panel comes first: cancelled, the question stays; shown off the UI
 /// thread, its answer comes later to this question alone, by its id ([`answered_later`]), never to
 /// the dialog's OK that showed the question. Shown again, the question waits its arming time again.
-fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending, d: &Dialog) -> DialogResult {
+fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending) -> DialogResult {
     q.shown = None;
     q.armed = false;
     let pick = crate::io::copy_name_pick(app, &q.route.ext);
     let (id, again) = (q.id, pick.clone());
     let later = crate::picks::Entry::Call(std::rc::Rc::new(move |app: &mut VectorcraftApp| answered_later(app, id, &again)));
     match crate::picks::as_own_entry(app, later, |app| picking(app, |app| crate::io::pick_named(app, &pick))) {
-        Ok(path) => write_elsewhere(app, q, d, path),
+        Ok(path) => write_elsewhere(app, q, path),
         Err(e) => {
             app.embroidery.replace = Some(q);
             Err(e)
@@ -597,17 +670,17 @@ fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending, d: &Dialog) -> Dialo
 /// the dialog closed before its panel answered. The answer is the person's, whatever the frame it
 /// comes in carries (an agent's input).
 fn answered_later(app: &mut VectorcraftApp, id: u64, pick: &crate::FilePick) {
-    let Some(d) = app.ui.dialog.clone().filter(|d| question_id(d) == Some(id)) else {
+    if app.ui.dialog.as_ref().is_none_or(|d| question_id(d) != Some(id)) {
         app.status(crate::picks::dialog_gone());
         return;
-    };
+    }
     let Some(q) = app.embroidery.replace.take_if(|q| q.id == id) else {
         app.status(crate::picks::dialog_gone());
         return;
     };
     match picking(app, |app| crate::io::pick_named(app, pick)) {
         Ok(path) => {
-            if let Err(e) = write_elsewhere(app, q, &d, path) {
+            if let Err(e) = write_elsewhere(app, q, path) {
                 app.status(e);
             }
         }
@@ -623,15 +696,16 @@ fn answered_later(app: &mut VectorcraftApp, id: u64, pick: &crate::FilePick) {
 }
 
 /// Write question `q`'s route under `path`, picked in Save As…'s panel, the dialog the question was
-/// asked over (in its dialog `d`) shown again first.
-fn write_elsewhere(app: &mut VectorcraftApp, q: Pending, d: &Dialog, path: String) -> DialogResult {
+/// asked over shown again first.
+fn write_elsewhere(app: &mut VectorcraftApp, q: Pending, path: String) -> DialogResult {
+    let under = dialog_under(&q);
     let Route { command, mut params, ext } = q.route;
     if let Some(o) = params.as_object_mut() {
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));
     }
     // The name was picked in a panel: the route takes it so.
-    rerun(app, crate::dialogs::parent(d), move |app| {
+    rerun(app, under, move |app| {
         picked_while(app, Some(path), |app| match command.as_str() {
             "file.save" => app.run("file.saveAs", params),
             "document.export" => crate::io::save_command_output(app, "document.export", &ext, params),

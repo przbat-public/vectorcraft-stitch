@@ -116,8 +116,13 @@ pub struct Embroidery {
     /// The question before writing over the file the document was opened from: what it asks about
     /// and runs, which no agent can set ([`replace_opened`]).
     pub(crate) replace: Option<replace_opened::Pending>,
-    /// Such questions from background work, waiting for no dialog to be open.
+    /// Such questions waiting their turn, first asked first ([`replace_opened::ask`]): asked while
+    /// another showed or waited, while a dialog other than the one whose OK ran their route was open,
+    /// or a file dialog was, or put aside when another dialog took their place.
     pub(crate) replace_waiting: Vec<replace_opened::Pending>,
+    /// The kind of the dialog whose OK runs now, or under which a question's answer runs its route
+    /// again: a question that route asks takes that dialog under it ([`replace_opened::confirming`]).
+    pub(crate) running_ok: Option<String>,
     /// How many such questions were asked: the last one's id (`replace_opened::Pending::id`).
     pub(crate) questions_asked: u64,
     /// The path a route runs with that the person picked in a save panel ([`replace_opened::with_picked`]).

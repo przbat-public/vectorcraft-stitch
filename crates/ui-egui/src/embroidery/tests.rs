@@ -358,7 +358,8 @@ fn replacing_an_opened_hus_asks_in_words_of_its_own() {
         assert_eq!(detail, crate::i18n::fmt(frame, &[("what", &shown)]), "{}", lang.code());
         assert!(!detail.contains("can't read yet"), "{detail}");
         assert_eq!(detail.contains(note), lang == crate::i18n::Lang::EN, "{}: the note in the language: {detail}", lang.code());
-        app.ui.dialog = None;
+        // Cancelled, as the person does: a question whose dialog is dropped otherwise waits its turn.
+        crate::dialogs::cancel(&mut app);
     }
     crate::i18n::set_current(crate::i18n::Lang::EN);
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "nothing is written before OK");

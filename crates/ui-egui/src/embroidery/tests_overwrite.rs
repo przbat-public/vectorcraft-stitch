@@ -1034,7 +1034,9 @@ fn the_dialog_brought_back_gets_the_keyboard() {
         f.next(&mut app, vec![]);
         f.next(&mut app, vec![]);
         f.ctx.memory_mut(|m| m.stop_text_input());
-        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        // The route runs as the form's OK runs it, so that the question takes the form under it.
+        let asked = super::replace_opened::confirming(&mut app, Some("someForm"), |app| app.run("file.export.pdf", json!({"path": path})));
+        assert_eq!(asked.unwrap()["pending"], LOSS_QUESTION);
         f.next(&mut app, vec![]);
         let nodes = f.next(&mut app, vec![]);
         let wait = f.wait();
@@ -1512,6 +1514,121 @@ fn a_question_dialog_from_before_answers_nothing() {
     assert_eq!(read(&path), AS_OPENED, "nothing written");
     assert!(super::replace_opened::pending(&app).is_some(), "the question asked since stays");
     assert_eq!(app.ui.status, crate::picks::dialog_gone());
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The end of a frame, for the questions: one that waited shows when nothing holds it back.
+fn frame_end(app: &mut VectorcraftApp) {
+    super::replace_opened::end_frame(app, &egui::Context::default());
+}
+
+/// While the person's Save As… panel shows, a question an agent's route asks waits: the person's
+/// answer writes the copy for the person's question, never over the opened file, and the agent's
+/// question shows after it, for the person to answer.
+#[test]
+fn an_agents_question_waits_while_the_persons_save_as_panel_shows() {
+    let d = dir("waits-for-panel");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let answer = save_as_panel_waiting(&mut app, &path);
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": {"path": path}}));
+    assert_eq!(r["result"]["pending"], LOSS_QUESTION, "{r}");
+    assert_eq!(runs_on_ok(&app), "file.export.pdf", "the person's question still shows");
+    let other = path_in(&d, "other.pdf");
+    answer.send(vec![other.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    crate::background::wait_all(&mut app);
+    let written = std::fs::read(&other).unwrap_or_default();
+    assert!(written.starts_with(format!("%PDF-{OLDER_PDF}").as_bytes()), "the copy written: {}", app.ui.status);
+    assert_eq!(read(&path), AS_OPENED, "nothing written over the opened file");
+    frame_end(&mut app);
+    assert_eq!((kind(&app), runs_on_ok(&app).as_str()), (Some(LOSS_QUESTION), "file.saveAs"), "the agent's question shows next");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question asked while another shows waits behind it: the first stays and can be answered, and
+/// the second shows once the first is answered.
+#[test]
+fn a_second_question_waits_behind_the_first() {
+    let d = dir("second-waits");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": {"path": path}}));
+    assert_eq!(r["result"]["pending"], LOSS_QUESTION, "{r}");
+    assert_eq!(runs_on_ok(&app), "file.export.pdf", "the first question still shows");
+    assert_eq!(app.embroidery.replace_waiting.len(), 1, "the second waits");
+    ok(&mut app);
+    assert!(read(&path).starts_with(PDF_MAGIC), "the first's Replace Anyway writes");
+    frame_end(&mut app);
+    assert_eq!((kind(&app), runs_on_ok(&app).as_str()), (Some(LOSS_QUESTION), "file.saveAs"), "the second shows once it is answered");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question asked while a dialog other than its route's is open waits for it: that dialog stays,
+/// with its fields, and the question shows once it has closed.
+#[test]
+fn a_question_asked_over_another_dialog_waits_for_it() {
+    let d = dir("over-another");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.vectorcraft");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let fields = json!({"ppi": OFFICE_PPI_CHANGED, "transparent": true, "artboard": 0});
+    app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    assert_eq!(app.run("file.saveAs", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::office_export::KIND).map(options);
+    assert_eq!(open, Some(before), "the dialog stays, with its fields");
+    dialogs::cancel(&mut app);
+    frame_end(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question once it has closed");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// So does one asked while a dialog with a live preview is open: the dialog stays, its preview
+/// still applied, and the question shows once the dialog's Cancel has rolled the preview back.
+#[test]
+fn a_question_asked_over_a_previewing_dialog_keeps_its_preview() {
+    let d = dir("over-a-preview");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.vectorcraft");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    app.run("effect.dialog", json!({"effect": "adjust.hueSaturation"})).unwrap();
+    // Drawn once: its preview starts.
+    crate::tests_labels::painted_text(&mut app, |app, ui| dialogs::show(app, ui.ctx()));
+    assert!(app.session.in_interaction(), "the preview runs");
+    let previewing = app.ui.dialog.as_ref().map(|d| d.kind.clone());
+    assert_eq!(app.run("file.saveAs", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.clone()), previewing, "the dialog stays");
+    assert!(app.session.in_interaction(), "with its preview");
+    dialogs::cancel(&mut app);
+    assert!(!app.session.in_interaction(), "its Cancel rolls the preview back");
+    frame_end(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question once it has closed");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question another dialog took the place of waits its turn again: closing a modified document
+/// while its Export As runs in the background asks about the opened file inside the close, and then
+/// whether to save the changes; once that is cancelled, the question shows again.
+#[test]
+fn a_question_another_dialog_replaced_shows_again() {
+    let d = dir("replaced-shows-again");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let i = app.session.active_index().unwrap();
+    app.run("file.close", json!({"index": i})).unwrap();
+    assert_eq!(kind(&app), Some(crate::unsaved::KIND), "asked to save the changes");
+    frame_end(&mut app);
+    dialogs::cancel(&mut app);
+    frame_end(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question shows again");
+    assert_eq!(read(&front), AS_OPENED);
     std::fs::remove_dir_all(d).ok();
 }
 

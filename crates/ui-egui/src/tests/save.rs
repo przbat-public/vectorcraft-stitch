@@ -281,9 +281,11 @@ fn replacing_a_file_that_opening_left_things_out_of_asks_first() {
     assert!(dialog.str("detail").contains("“hidden type”"), "{:?}", dialog.fields);
     assert_eq!(std::fs::read(&path).unwrap(), saved, "nothing is written before OK");
     // Export As over it asks too; Cancel leaves the file.
-    app.ui.dialog = None;
+    // VectorCraft Stitch: each question cancelled, as the person does: one whose dialog is dropped
+    // otherwise waits its turn, and the next waits behind it.
+    dialogs::cancel(&mut app);
     assert_eq!(app.run("file.exportAs", json!({"path": path, "format": "svg"})).unwrap()["pending"], question);
-    app.ui.dialog = None;
+    dialogs::cancel(&mut app);
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     // Another name doesn't ask.
     let copy = d.join("b.svg").to_string_lossy().to_string();

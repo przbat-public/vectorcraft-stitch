@@ -225,6 +225,28 @@ fn export_selection_over_the_opened_file_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save As… on the question Export Selection asked, its format taken from the opened PES picked in
+/// its save panel, offers and writes that format: its panel suggests a `.pes` copy, and the copy is a
+/// PES; no `.png` is written.
+#[test]
+fn save_as_on_export_selections_question_writes_the_format_picked() {
+    let d = dir("selection-save-as");
+    let mut app = app();
+    let bytes = pes_file();
+    let path = opened(&mut app, &d, "design.pes", &bytes);
+    let picked = path.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+    assert_eq!(app.run("document.exportSelection", json!({})).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, Some(path_in(&d, "copy")));
+    super::replace_opened::choose_save_as(&mut app).unwrap();
+    let suggests_pes = suggested.borrow().first().is_some_and(|n| n.ends_with(" copy.pes"));
+    let pes = std::fs::read(path_in(&d, "copy.pes")).unwrap_or_default().starts_with(PES_MAGIC);
+    let png = std::fs::metadata(path_in(&d, "copy.png")).is_ok();
+    assert_eq!((suggests_pes, pes, png), (true, true, false), "a .pes suggested, a PES written, no .png: {:?}", suggested.borrow());
+    assert_eq!(read(&path), bytes);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Export Selection with no format, the save panel picking the opened file: the format comes from
 /// its name, so a PES asks first and OK writes it, and a HUS is refused as a format VectorCraft
 /// doesn't write, never asked about (the check comes after the command's own).

@@ -260,7 +260,10 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: 
         None => crate::embroidery::replace_opened::picking(app, |app| target_path(app, None, ext))?,
     };
     // VectorCraft Stitch: after the command, so that a format only read (a HUS's own) is refused
-    // for its format first, and before the bytes are written.
+    // for its format first, and before the bytes are written. The question's Save As… writes the
+    // format the route writes: Export Selection's, given or taken from the name picked.
+    let written = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
+    let ext = written.map_or(ext, |f| f.extensions[0]);
     if let Some(r) = ask_or_refuse_losing(app, &path, ext, again, &params, from_panel)? {
         return Ok(ToFile::Asked(r));
     }

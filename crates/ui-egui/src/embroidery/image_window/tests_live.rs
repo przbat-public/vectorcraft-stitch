@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use vectorcraft_engine::doc::NodeId;
 use vectorcraft_geom::Affine;
 
-use super::tests::{app, frame, key, live, node, nodes, open_dialog, opened, opened_with, press, undo_steps, until};
+use super::tests::{app, centre_of, frame, key, live, node, nodes, open_dialog, opened, opened_with, press, undo_steps, until};
 use crate::VectorcraftApp;
 
 /// The image window's orange, as the engine writes a colour.
@@ -595,6 +595,52 @@ fn command_period_dismisses_the_question_on_a_mac() {
     let command = Modifiers { mac_cmd: true, command: true, ..Default::default() };
     frame(&mut app, &ctx, time, vec![key(Key::Period, command)]);
     assert!(!asking(&app) && undo_steps(&app) == steps, "dismissed, nothing replaced");
+}
+
+/// The shortest a host waits between two frames in the test below, seconds (a 60 Hz screen's frame).
+const FRAME: f64 = 1.0 / 60.0;
+/// How long after the half second the test's click comes, seconds.
+const AFTER_THE_WAIT: f64 = 0.1;
+
+/// A frame of the app, as `frame` draws one, at `time` with `events` → how long it asks its host to
+/// wait before drawing the next one (none asked for: `Duration::MAX`).
+fn frame_asking(app: &mut VectorcraftApp, ctx: &egui::Context, time: f64, events: Vec<Event>) -> std::time::Duration {
+    let raw = egui::RawInput {
+        time: Some(time),
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, 900.0))),
+        events,
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        crate::dialogs::show(app, ui.ctx());
+    });
+    out.textures_delta.clear();
+    out.viewport_output.get(&egui::ViewportId::ROOT).map_or(std::time::Duration::MAX, |v| v.repaint_delay)
+}
+
+/// The question asks for a frame when its half second is over, as the question before writing over
+/// the opened file does: drawn by a host that draws only the frames asked for, it is armed by then,
+/// so a first click on Don't Replace, the pointer pressed and let go there, answers it.
+#[test]
+fn the_question_asks_for_a_frame_when_its_wait_ends() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    let at = centre_of(&mut app, &ctx, &mut time, DONT_REPLACE, Role::Button);
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    let click = shown + crate::embroidery::ANSWER_WAIT_SECS + AFTER_THE_WAIT;
+    // The frames the window asks for, and no other, until the click.
+    while time < click {
+        let delay = frame_asking(&mut app, &ctx, time, vec![]).as_secs_f64();
+        if time + delay >= click {
+            break;
+        }
+        time += delay.max(FRAME);
+    }
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    frame(&mut app, &ctx, click, vec![Event::PointerMoved(at), button(true)]);
+    frame(&mut app, &ctx, click + FRAME, vec![button(false)]);
+    assert!(!asking(&app), "answered on the first click");
 }
 
 /// Agents keep a live object as they create: `ui.dialog.set {field: "keep", value: "live"}` (taken though the

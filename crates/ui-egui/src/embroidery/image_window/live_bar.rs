@@ -348,6 +348,11 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, now: f64) -> Option<As
     let question = live.question.as_mut().map(|q| {
         let asking = (q.armed, std::mem::take(&mut q.focus));
         q.armed |= now - q.shown >= wait && !held;
+        // Armed without more input once the time has passed, as the question before writing over the
+        // opened file is: a frame is asked for then, so that the first click after it answers.
+        if !q.armed {
+            ui.ctx().request_repaint_after_secs((wait - (now - q.shown)).max(0.0) as f32);
+        }
         asking
     });
     let refocus = live.refocus.take();

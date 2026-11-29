@@ -1535,6 +1535,24 @@ fn setting_the_questions_fields_is_refused_in_its_own_words() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The reply of a request whose question waits behind an open dialog says so (`waiting: true`): an
+/// agent then knows that the open dialog isn't the question.
+#[test]
+fn a_waiting_questions_reply_says_it_waits() {
+    let d = dir("reply-waits");
+    let (mut app, tx) = controlled();
+    let front = exporting_in_the_background(&mut app, &d);
+    let fields = json!({"ppi": OFFICE_PPI_CHANGED, "transparent": true, "artboard": 0});
+    app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, fields));
+    let params = json!({"path": path_in(&d, "poster.png"), "format": "png", "useArtboards": true, "wait": true});
+    let r = request(&mut app, &tx, "app.export", params);
+    let reply = (r["result"]["pending"].as_str(), r["result"]["waiting"].as_bool());
+    assert_eq!(reply, (Some(LOSS_QUESTION), Some(true)), "{r}");
+    assert_eq!(kind(&app), Some(dialogs::office_export::KIND), "the open dialog stays");
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

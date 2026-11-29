@@ -241,16 +241,17 @@ pub(crate) const ONLY_THE_PERSON: &str = "Only the person at the keyboard can an
 /// goes under the question as it is, which Cancel shows again. The question waits its turn
 /// ([`show_or_wait`]) while another shows or waits, while any other dialog is open (it takes no
 /// dialog's place: that one keeps its fields and its preview), or while a file dialog is. The dialog
-/// holds the words for an agent to read; the app keeps what it runs ([`Pending`]).
-pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, route: Route) {
-    let Some(doc) = app.session.active().map(|st| st.uid) else { return };
+/// holds the words for an agent to read; the app keeps what it runs ([`Pending`]). → whether it
+/// waits.
+pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, route: Route) -> bool {
+    let Some(doc) = app.session.active().map(|st| st.uid) else { return false };
     let running = app.embroidery.running_ok.as_deref();
     let own = app.ui.dialog.as_ref().is_some_and(|d| d.kind != KIND && running == Some(d.kind.as_str()));
     let closes = own && app.ui.dialog.as_ref().is_some_and(|d| app.embroidery.writing_from.as_deref() == Some(d.kind.as_str()));
     let under = if own { app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok()) } else { None };
     let mut q = new_pending(app, doc, words, path, route, None, under);
     q.under_closes = closes;
-    show_or_wait(app, q);
+    show_or_wait(app, q)
 }
 
 /// Run `f`, the OK of a dialog of kind `kind` (`dialogs::confirm`, marked), or a question's route run
@@ -295,8 +296,8 @@ fn new_pending(
 }
 
 /// Show question `q` now, or keep it waiting its turn while another question shows or waits, a
-/// dialog is open or a file dialog is.
-fn show_or_wait(app: &mut VectorcraftApp, q: Pending) {
+/// dialog is open or a file dialog is → whether it waits.
+fn show_or_wait(app: &mut VectorcraftApp, q: Pending) -> bool {
     let held_back =
         app.embroidery.replace.is_some() || !app.embroidery.replace_waiting.is_empty() || app.ui.dialog.is_some() || app.file_dialog_open();
     if held_back {
@@ -304,6 +305,14 @@ fn show_or_wait(app: &mut VectorcraftApp, q: Pending) {
     } else {
         show(app, q);
     }
+    held_back
+}
+
+/// The reply of a request whose route asked the question: `{pending}`, and `waiting: true` when it
+/// waits its turn (behind another question, an open dialog or a file dialog), so that an agent knows
+/// the open dialog isn't the question.
+pub(crate) fn pending_reply(waits: bool) -> Value {
+    if waits { json!({ "pending": KIND, "waiting": true }) } else { json!({ "pending": KIND }) }
 }
 
 /// Show question `q`, over the dialog it was asked over (as it was, which Cancel shows again).
@@ -367,10 +376,10 @@ pub(crate) fn ask_encoded(
     route: Route,
     files: Encoded,
     scope: vectorcraft_engine::file_access::ScopeHandle,
-) {
+) -> bool {
     let mut q = new_pending(app, doc, words, path, route, Some(files), None);
     q.scope = scope;
-    show_or_wait(app, q);
+    show_or_wait(app, q)
 }
 
 /// The questions that waited, in the order asked, once none shows and no dialog or file dialog is
@@ -805,8 +814,8 @@ fn write_encoded_as(app: &mut VectorcraftApp, doc: u64, mut route: Route, files:
         o.insert("path".into(), json!(path));
     }
     // Asked again inside the same folders: this runs inside them.
-    ask_encoded(app, words, &hit, doc, route, files, vectorcraft_engine::file_access::ScopeHandle::capture());
-    Ok(json!({ "pending": KIND }))
+    let waits = ask_encoded(app, words, &hit, doc, route, files, vectorcraft_engine::file_access::ScopeHandle::capture());
+    Ok(pending_reply(waits))
 }
 
 /// Make document `uid` the active one, as a save panel's answer does for what asked → false when it

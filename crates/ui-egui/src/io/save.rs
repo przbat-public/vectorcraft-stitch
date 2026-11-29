@@ -381,11 +381,11 @@ pub(super) fn ask_before_losing_about(
     if command != "file.save" {
         params["path"] = json!(path);
     }
-    // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
-    let kind = crate::embroidery::replace_opened::KIND;
+    // VectorCraft Stitch: a dialog kind of its own, which no Enter answers; the reply says when it
+    // waits its turn.
     let route = crate::embroidery::replace_opened::Route { command: command.to_string(), params, ext: ext.to_string(), options };
-    crate::embroidery::replace_opened::ask(app, words, named, route);
-    Some(json!({ "pending": kind }))
+    let waits = crate::embroidery::replace_opened::ask(app, words, named, route);
+    Some(crate::embroidery::replace_opened::pending_reply(waits))
 }
 
 /// VectorCraft Stitch: the words of the question before writing over `named`, which loses `losses`

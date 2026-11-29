@@ -163,13 +163,18 @@ pub(crate) fn target_path(app: &mut VectorcraftApp, path: Option<String>, ext: &
     target_path_keeping(app, path, ext, |_| false)
 }
 
-/// VectorCraft Stitch: a path picked in a save panel for a file of extension `ext`, suggesting the
-/// active document's name as Save a Copy does (`{stem} copy.{ext}`), in its folder: the question's
-/// Save As…, which never suggests the file it asked about.
-pub(crate) fn pick_copy_name(app: &mut VectorcraftApp, ext: &str) -> Result<String, String> {
+/// VectorCraft Stitch: the save panel of the question's Save As…, for a file of extension `ext`,
+/// suggesting the active document's name as Save a Copy does (`{stem} copy.{ext}`), in its folder,
+/// which is never the file it asked about.
+pub(crate) fn copy_name_pick(app: &VectorcraftApp, ext: &str) -> FilePick {
     let (name, folder) = suggested(app, ext);
-    let pick = FilePick { name: format!("{} copy.{ext}", fileio::file_stem(&name)), folder, filters: file_types(ext) };
-    pick_path(app, &pick, |_| false)
+    FilePick { name: format!("{} copy.{ext}", fileio::file_stem(&name)), folder, filters: file_types(ext) }
+}
+
+/// VectorCraft Stitch: a path picked in save panel `pick` ([`copy_name_pick`]), with its file's
+/// extension: the same panel each time, so that an answer that comes later is found for it.
+pub(crate) fn pick_named(app: &mut VectorcraftApp, pick: &FilePick) -> Result<String, String> {
+    pick_path(app, pick, |_| false)
 }
 
 /// [`target_path`] for an export in format `f` (Export As's OK and [`export`]): a name typed with

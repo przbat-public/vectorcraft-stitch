@@ -1417,6 +1417,104 @@ fn save_as_from_the_question_waits_for_its_panel() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save PDF (PDF 1.4) over the document marked as opened from `path` asks, and its question's
+/// Save As… shows its save panel off the window's thread, as on macOS and Linux → where the
+/// person's answer to that panel goes.
+fn save_as_panel_waiting(app: &mut VectorcraftApp, path: &str) -> Sender<Vec<String>> {
+    crate::dialogs::open_save_pdf(app, &json!({"path": path})).unwrap();
+    app.ui.dialog.as_mut().unwrap().fields.insert("compatibility".into(), json!(OLDER_PDF));
+    assert_eq!(dialogs::confirm(app).unwrap()["pending"], LOSS_QUESTION);
+    let (shown, panels) = std::sync::mpsc::channel::<Sender<Vec<String>>>();
+    app.services.start_pick = Some(Box::new(move |_| {
+        let (answer, picked) = std::sync::mpsc::channel();
+        shown.send(answer).ok()?;
+        Some(picked)
+    }));
+    let _ = super::replace_opened::choose_save_as(app);
+    assert!(app.file_dialog_open(), "the panel shows");
+    panels.try_recv().expect("the panel shown")
+}
+
+/// The person's answer to Save As…'s panel, coming after an agent cancelled its question and, when
+/// `agent_asks`, asked one of its own: nothing is written, over the opened file or as the copy, the
+/// dialog open then stays (Save PDF, which the Cancel brought back, or what the agent's question
+/// made of it), and the status bar says that the dialog closed before its panel answered.
+fn late_answer_after_cancel(tag: &str, agent_asks: bool) {
+    let d = dir(tag);
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let answer = save_as_panel_waiting(&mut app, &path);
+    assert_eq!(request(&mut app, &tx, "ui.dialog.cancel", json!({}))["ok"], true);
+    assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Cancel brings back Save PDF");
+    if agent_asks {
+        let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": {"path": path}}));
+        assert_eq!(r["result"]["pending"], LOSS_QUESTION, "the agent's route asks: {r}");
+    }
+    let open = app.ui.dialog.as_ref().map(|d| (d.kind.clone(), options(d)));
+    let other = path_in(&d, "other.pdf");
+    answer.send(vec![other.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    crate::background::wait_all(&mut app);
+    assert_eq!(read(&path), AS_OPENED, "nothing written over the opened file");
+    assert!(std::fs::metadata(&other).is_err(), "nor the copy");
+    assert_eq!(app.ui.dialog.as_ref().map(|d| (d.kind.clone(), options(d))), open, "the dialog open stays");
+    assert_eq!(app.ui.status, crate::picks::dialog_gone());
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The person's answer to Save As…'s panel goes to its own question only: when an agent has
+/// cancelled that question by then, nothing is written and Save PDF stays open.
+#[test]
+fn a_late_answer_whose_question_was_cancelled_writes_nothing() {
+    late_answer_after_cancel("late-cancelled", false);
+}
+
+/// Nor does it answer the question an agent asked since: nothing is written.
+#[test]
+fn a_late_answer_never_answers_a_question_asked_since() {
+    late_answer_after_cancel("late-asked-since", true);
+}
+
+/// The person's answer to Save As…'s panel is the person's, even when it comes in a frame that
+/// carries an agent's input: the copy is written, with the route's options.
+#[test]
+fn the_persons_late_answer_is_theirs_in_an_agents_frame() {
+    let d = dir("late-agents-frame");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let answer = save_as_panel_waiting(&mut app, &path);
+    app.synthetic_frame = true;
+    let other = path_in(&d, "other.pdf");
+    answer.send(vec![other.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    app.synthetic_frame = false;
+    crate::background::wait_all(&mut app);
+    let written = std::fs::read(&other).unwrap_or_default();
+    assert!(written.starts_with(format!("%PDF-{OLDER_PDF}").as_bytes()), "the copy written: {}", app.ui.status);
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The question's dialog answers only the question it was shown for: one shown again from before
+/// (as a late answer would bring it back) writes nothing, and the question asked since stays.
+#[test]
+fn a_question_dialog_from_before_answers_nothing() {
+    let d = dir("question-from-before");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let before = app.ui.dialog.clone();
+    dialogs::cancel(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    app.ui.dialog = before;
+    let _ = dialogs::confirm(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_eq!(read(&path), AS_OPENED, "nothing written");
+    assert!(super::replace_opened::pending(&app).is_some(), "the question asked since stays");
+    assert_eq!(app.ui.status, crate::picks::dialog_gone());
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save As… on Save's question saves as Save As does: the new file a VectorCraft document, the
 /// document's path the new one, the opened file as it was. On Text Export's question it runs Text
 /// Export's own route, so that picking the opened file asks again, not refused in agents' words.

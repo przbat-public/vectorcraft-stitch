@@ -118,6 +118,8 @@ pub struct Embroidery {
     pub(crate) replace: Option<replace_opened::Pending>,
     /// Such questions from background work, waiting for no dialog to be open.
     pub(crate) replace_waiting: Vec<replace_opened::Pending>,
+    /// How many such questions were asked: the last one's id (`replace_opened::Pending::id`).
+    pub(crate) questions_asked: u64,
     /// The path a route runs with that the person picked in a save panel ([`replace_opened::with_picked`]).
     pub(crate) picked_path: Option<String>,
     /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).

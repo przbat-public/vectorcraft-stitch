@@ -279,6 +279,8 @@ fn plan(app: &VectorcraftApp, mode: SaveMode, p: &Value) -> Result<SavePlan, Str
 /// path?}` while a dialog is open.
 pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bool) -> Result<Value, String> {
     remember_view(app);
+    // VectorCraft Stitch: the format's options that Replace Anyway opened carry the person's yes.
+    let p = &crate::embroidery::replace_opened::with_carried_yes(app, p);
     // Writing over the file the document was read from is asked about here, not refused.
     let first = plan(app, mode, &acknowledged(p))?;
     let ask = ask_options && !has_options(p);
@@ -312,7 +314,11 @@ pub fn save(app: &mut VectorcraftApp, mode: SaveMode, p: &Value, ask_options: bo
         o.remove("acknowledgeLoss");
     }
     let chosen = plan(app, mode, &acknowledged(&q))?;
-    if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing(app, path, chosen.format.extensions[0], save_command(mode), &q)) {
+    // VectorCraft Stitch: after Replace Anyway, the format's options, when this save asks for them
+    // (the project owner's choice, 2026-11-29).
+    let options = ask && asks_options(mode, chosen.format);
+    let ext = chosen.format.extensions[0];
+    if let Some(r) = chosen.path.as_deref().and_then(|path| ask_before_losing_about(app, path, path, ext, save_command(mode), &q, options)) {
         return Ok(r);
     }
     if ask && asks_options(mode, chosen.format) {
@@ -347,14 +353,22 @@ fn acknowledged(p: &Value) -> Value {
 /// `params` and `acknowledgeLoss` → `{pending}` while it asks, `None` when nothing is lost.
 // VectorCraft Stitch: `ext`, the extension of the file the route writes, for the question's Save As….
 pub(super) fn ask_before_losing(app: &mut VectorcraftApp, path: &str, ext: &str, command: &str, params: &Value) -> Option<Value> {
-    ask_before_losing_about(app, path, path, ext, command, params)
+    ask_before_losing_about(app, path, path, ext, command, params, false)
 }
 
 /// VectorCraft Stitch: [`ask_before_losing`] about `named`, one of the files a write to `path` makes
 /// (an export's file per artboard beside it): the question names it, and its Replace Anyway runs
-/// `command` with `params`, `path` and `acknowledgeLoss`; its Save As… writes a file of extension
-/// `ext`, the route's.
-pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, path: &str, ext: &str, command: &str, params: &Value) -> Option<Value> {
+/// `command` with `params`, `path` and `acknowledgeLoss`, after the format's `options` when the save
+/// asks for them ([`options_with_yes`]); its Save As… writes a file of extension `ext`, the route's.
+pub(super) fn ask_before_losing_about(
+    app: &mut VectorcraftApp,
+    named: &str,
+    path: &str,
+    ext: &str,
+    command: &str,
+    params: &Value,
+    options: bool,
+) -> Option<Value> {
     let losses = fileio::overwrite_losses(app.session.active()?, named, params)?.to_vec();
     let words = loss_words(&losses, named);
     let mut params = acknowledged(params);
@@ -363,7 +377,7 @@ pub(super) fn ask_before_losing_about(app: &mut VectorcraftApp, named: &str, pat
     }
     // VectorCraft Stitch: a dialog kind of its own, which no Enter answers.
     let kind = crate::embroidery::replace_opened::KIND;
-    let route = crate::embroidery::replace_opened::Route { command: command.to_string(), params, ext: ext.to_string() };
+    let route = crate::embroidery::replace_opened::Route { command: command.to_string(), params, ext: ext.to_string(), options };
     crate::embroidery::replace_opened::ask(app, words, named, route);
     Some(json!({ "pending": kind }))
 }
@@ -417,7 +431,21 @@ fn ask_about_other_files(app: &mut VectorcraftApp, job: &fileio::SaveJob, p: &Va
     let name = job.other_paths().into_iter().find(|n| opened.lost_by(n))?;
     let path = job.plan().path.clone()?;
     let ext = job.plan().format.extensions[0];
-    ask_before_losing_about(app, &name, &path, ext, save_command(job.plan().mode), p)
+    ask_before_losing_about(app, &name, &path, ext, save_command(job.plan().mode), p, false)
+}
+
+/// VectorCraft Stitch: Replace Anyway on the question a save panel's pick raised, the save
+/// `command` with `params` (its path, `acknowledgeLoss`): the format's options show, as for any save
+/// under another name (the project owner's choice, 2026-11-29), and their OK writes with the
+/// person's yes, asking nothing more (`replace_opened::carry_yes`).
+pub(crate) fn options_with_yes(app: &mut VectorcraftApp, command: &str, params: &Value) -> Result<Value, String> {
+    let modes = [SaveMode::Save, SaveMode::SaveAs, SaveMode::Copy, SaveMode::Template];
+    let mode = modes.into_iter().find(|m| save_command(*m) == command).ok_or("no save command")?;
+    let planned = plan(app, mode, params)?;
+    let path = planned.path.clone().ok_or("no file to save to")?;
+    let r = ask_format_options(app, mode, planned.format, &path)?;
+    crate::embroidery::replace_opened::carry_yes(app, &path);
+    Ok(r)
 }
 
 /// Does a save (`mode`) to a picked file of format `f` ask for its options first? Native and `.ai`
@@ -458,7 +486,9 @@ pub fn ask_format_options(app: &mut VectorcraftApp, mode: SaveMode, f: &Format, 
 /// A save as PDF asks with the Save PDF dialog, filled with the PDF options the document was last
 /// saved with; its OK finishes the save ([`save_pdf`]).
 pub fn ask_pdf_options(app: &mut VectorcraftApp, mode: SaveMode, path: &str) -> Result<Value, String> {
-    let mut p = Value::Object(plan(app, mode, &json!({ "path": path, "format": "pdf" }))?.options);
+    // VectorCraft Stitch: planned only to read the options, so not refused over the file the
+    // document was opened from, which Replace Anyway's Save PDF writes (the dialog's OK asks).
+    let mut p = Value::Object(plan(app, mode, &acknowledged(&json!({ "path": path, "format": "pdf" })))?.options);
     p["path"] = json!(path);
     dialogs::open_save_pdf(app, &p)?;
     let d = app.ui.dialog.as_mut().ok_or("the Save PDF dialog didn't open")?;

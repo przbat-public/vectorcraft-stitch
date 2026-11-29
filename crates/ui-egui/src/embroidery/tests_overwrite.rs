@@ -225,6 +225,80 @@ fn export_selection_over_the_opened_file_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// What a gzip file starts with (a VectorCraft document saved with Use Compression).
+const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
+/// What a legacy `.ai` file (version 7) starts with: PostScript's comment.
+const POSTSCRIPT_MAGIC: &[u8] = b"%!PS-Adobe";
+/// Where the rectangle of the SVG options' test starts across, points: more decimals than one.
+const FINE_X: f64 = 10.12345;
+
+/// Save As of the document marked as opened from `name`, its save panel picking that file, asks
+/// first; Replace Anyway then shows the format's options (dialog `options_kind`), as any save under
+/// another name does (the project owner's choice), with nothing written yet, and their OK, `field`
+/// set to `value`, writes with the person's yes, asking nothing more → the file written.
+fn options_after_replace_anyway(tag: &str, name: &str, options_kind: &str, field: &str, value: Value) -> Vec<u8> {
+    let d = dir(tag);
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, name);
+    app.run("shape.rectangle", json!({"x": FINE_X, "y": 10, "width": 40, "height": 30})).unwrap();
+    assert_eq!(app.run("file.saveAs", json!({})).unwrap()["pending"], LOSS_QUESTION, "{name}");
+    dialogs::confirm(&mut app).unwrap();
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(options_kind), true), "{name}: the format's options, nothing written yet");
+    app.ui.dialog.as_mut().unwrap().fields.insert(field.into(), value);
+    let _ = dialogs::confirm(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_ne!(kind(&app), Some(LOSS_QUESTION), "{name}: no second question");
+    let written = read(&path);
+    std::fs::remove_dir_all(d).ok();
+    written
+}
+
+/// A PDF: Save PDF shows after Replace Anyway, and its PDF version is the one written.
+#[test]
+fn replace_anyway_after_a_save_panel_shows_save_pdf() {
+    let written = options_after_replace_anyway("options-pdf", "design.pdf", SAVE_PDF_DIALOG, "compatibility", json!(OLDER_PDF));
+    assert!(written.starts_with(format!("%PDF-{OLDER_PDF}").as_bytes()), "written as PDF {OLDER_PDF}");
+}
+
+/// A VectorCraft document: the save options show, and Use Compression chosen there is used.
+#[test]
+fn replace_anyway_after_a_save_panel_shows_the_native_save_options() {
+    let written = options_after_replace_anyway("options-native", "design.vectorcraft", dialogs::save_options::KIND, "compress", json!(true));
+    assert!(written.starts_with(GZIP_MAGIC), "written compressed");
+}
+
+/// A `.ai`: the save options show, and the Version chosen there (legacy, 7) is used.
+#[test]
+fn replace_anyway_after_a_save_panel_shows_the_ai_save_options() {
+    let written = options_after_replace_anyway("options-ai", "design.ai", dialogs::save_options::KIND, "aiVersion", json!("7"));
+    assert!(written.starts_with(POSTSCRIPT_MAGIC), "written as a legacy .ai");
+}
+
+/// An SVG: SVG Options show, their OK asks no second question, and their decimals are used.
+#[test]
+fn replace_anyway_after_a_save_panel_shows_svg_options_and_asks_once() {
+    let written = options_after_replace_anyway("options-svg", "design.svg", dialogs::svg_options::KIND, "decimals", json!(1));
+    let text = String::from_utf8_lossy(&written);
+    assert!(text.contains("10.1") && !text.contains("10.12"), "one decimal: {text}");
+}
+
+/// The yes Replace Anyway carries into Save PDF is the person's: an agent's OK of that dialog asks
+/// the person again, and writes nothing.
+#[test]
+fn an_agents_ok_of_the_options_replace_anyway_opened_asks_again() {
+    let d = dir("options-agent");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "design.pdf");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    assert_eq!(app.run("file.saveAs", json!({})).unwrap()["pending"], LOSS_QUESTION);
+    dialogs::confirm(&mut app).unwrap();
+    assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Save PDF after Replace Anyway");
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    crate::background::wait_all(&mut app);
+    assert_eq!((r["result"]["pending"].as_str(), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "asked again: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The kind of PNG Options (`dialogs/png_options.rs`'s kind for a PNG).
 const PNG_OPTIONS: &str = "pngOptions";
 
@@ -502,7 +576,13 @@ fn enter_never_answers(app: &mut VectorcraftApp, path: &str, before: &[u8], rout
     crate::background::wait_all(app);
     assert_eq!(kind(app), Some(LOSS_QUESTION), "{route}: a new Enter answers nothing either");
     assert_eq!(read(path), before, "{route}: nothing written yet");
-    ok(app);
+    // Replace Anyway; a save the panel picked shows the format's options next (Save PDF, the project
+    // owner's choice), and their OK writes.
+    dialogs::confirm(app).unwrap();
+    if kind(app) == Some(SAVE_PDF_DIALOG) {
+        dialogs::confirm(app).unwrap();
+    }
+    assert!(app.ui.dialog.is_none(), "{route}: a dialog after Replace Anyway: {:?}", kind(app));
     crate::background::wait_all(app);
     assert_ne!(read(path), before, "{route}: a click on Replace Anyway writes");
 }
@@ -2189,6 +2269,10 @@ fn a_save_of_a_pdf_opened_at_a_page_asks_one_question() {
     let losses = super::replace_opened::pending(&app).map(|q| q.words.losses.clone()).unwrap_or_default();
     assert_eq!(losses, [vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE]);
     assert_eq!(read(&pdf), bytes, "nothing written yet");
+    // Replace Anyway, then Save PDF, which a save the panel picked shows next (the project owner's
+    // choice), and its OK writes.
+    dialogs::confirm(&mut app).unwrap();
+    assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Save PDF after Replace Anyway");
     ok(&mut app);
     crate::background::wait_all(&mut app);
     assert_ne!(read(&pdf), bytes, "Replace Anyway writes");

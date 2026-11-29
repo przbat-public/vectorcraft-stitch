@@ -131,6 +131,10 @@ pub struct Embroidery {
     pub(crate) picked_path: Option<String>,
     /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).
     pub(crate) asks_next: bool,
+    /// The person's yes to writing over the opened file, carried into the format's options dialog
+    /// Replace Anyway opened after a save panel's pick: that dialog's kind, and the path its OK
+    /// writes with the yes ([`replace_opened::with_carried_yes`]).
+    pub(crate) carried_yes: Option<(String, String)>,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top

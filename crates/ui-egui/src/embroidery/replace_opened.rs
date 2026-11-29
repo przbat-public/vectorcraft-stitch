@@ -77,6 +77,9 @@ pub(crate) struct Route {
     pub(crate) command: String,
     pub(crate) params: Value,
     pub(crate) ext: String,
+    /// A save whose panel picked the file: Replace Anyway shows the format's options first, as any
+    /// save under another name does, and their OK writes with the person's yes (`io::options_with_yes`).
+    pub(crate) options: bool,
 }
 
 /// What a background export encoded, kept for its question: the files, named as the export names
@@ -455,6 +458,7 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     follow_its_dialog(app);
     show_waiting(app);
     quit_once_answered(app);
+    drop_carried_yes(app);
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
         return;
     }
@@ -468,6 +472,37 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
         && app.ui.dialog.is_none()
     {
         ctx.memory_mut(|m| m.request_focus(back));
+    }
+}
+
+/// The params of a save that the format's options dialog's OK runs, with the person's yes to
+/// writing over the opened file when Replace Anyway opened that dialog for this path ([`carry_yes`]):
+/// the person's OK of it carries the yes, so that nothing asks twice; an agent's OK doesn't, and is
+/// asked about again (`io::save`, marked).
+pub(crate) fn with_carried_yes(app: &VectorcraftApp, p: &Value) -> Value {
+    let mut p = p.clone();
+    let Some((kind, path)) = &app.embroidery.carried_yes else { return p };
+    let its_ok = app.embroidery.running_ok.as_deref() == Some(kind.as_str()) && !app.automation_is_acting();
+    if its_ok
+        && p.get("path").and_then(Value::as_str) == Some(path.as_str())
+        && let Some(o) = p.as_object_mut()
+    {
+        o.insert("acknowledgeLoss".into(), json!(true));
+    }
+    p
+}
+
+/// The format's options dialog open now, which Replace Anyway opened for a save to `path`, carries
+/// the person's yes into its OK ([`with_carried_yes`]).
+pub(crate) fn carry_yes(app: &mut VectorcraftApp, path: &str) {
+    app.embroidery.carried_yes = app.ui.dialog.as_ref().map(|d| (d.kind.clone(), path.to_string()));
+}
+
+/// The yes carried into a format's options dialog goes with that dialog.
+fn drop_carried_yes(app: &mut VectorcraftApp) {
+    let gone = app.embroidery.carried_yes.as_ref().is_some_and(|(kind, _)| app.ui.dialog.as_ref().is_none_or(|d| &d.kind != kind));
+    if gone {
+        app.embroidery.carried_yes = None;
     }
 }
 
@@ -672,7 +707,10 @@ fn answer(app: &mut VectorcraftApp, q: Pending) -> DialogResult {
         return write_encoded(app, files, path);
     }
     let under = dialog_under(&q);
-    let Route { command, params, .. } = q.route;
+    let Route { command, params, options, .. } = q.route;
+    if options {
+        return rerun(app, under, |app| crate::io::options_with_yes(app, &command, &params));
+    }
     rerun(app, under, |app| app.run(&command, params))
 }
 
@@ -801,7 +839,7 @@ fn write_elsewhere(app: &mut VectorcraftApp, q: Pending, path: String) -> Dialog
         return write_encoded_as(app, q.doc, q.route, files, &path);
     }
     let under = dialog_under(&q);
-    let Route { command, mut params, ext } = q.route;
+    let Route { command, mut params, ext, .. } = q.route;
     if let Some(o) = params.as_object_mut() {
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));

@@ -147,7 +147,8 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             if let Some(o) = params.as_object_mut() {
                 o.insert("path".into(), json!(failed));
             }
-            let route = crate::embroidery::replace_opened::Route { command: "file.exportAs".into(), params, ext: fileio::extension(&failed) };
+            let ext = fileio::extension(&failed);
+            let route = crate::embroidery::replace_opened::Route { command: "file.exportAs".into(), params, ext, options: false };
             crate::embroidery::replace_opened::ask_encoded(app, words, name, doc, route, files, scope);
             return Ok(json!({ "pending": crate::embroidery::replace_opened::KIND }));
         }

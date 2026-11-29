@@ -225,6 +225,45 @@ fn export_selection_over_the_opened_file_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The kind of PNG Options (`dialogs/png_options.rs`'s kind for a PNG).
+const PNG_OPTIONS: &str = "pngOptions";
+
+/// Export As PNG… with no path, its save panel given a name the app completes to the opened file,
+/// asks one question, the loss's, at PNG Options' OK: none about replacing a file first.
+#[test]
+fn export_as_png_picking_the_opened_file_asks_one_question() {
+    let d = dir("png-one-question");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.png");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let typed = path_in(&d, "opened");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let _ = app.run("file.export.png", json!({}));
+    assert_eq!(kind(&app), Some(PNG_OPTIONS), "PNG Options, not a question about replacing the file");
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "the loss's question at its OK");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Over the control channel, Export As PNG… with no path picks in its save panel, which the person
+/// answered with the opened file: a request's `acknowledgeLoss` doesn't carry into PNG Options, whose
+/// OK then asks the person rather than writes.
+#[test]
+fn export_as_pngs_panel_drops_a_requests_yes() {
+    let d = dir("png-request-yes");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.png");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.export.png", "params": {"acknowledgeLoss": true}}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(kind(&app), Some(PNG_OPTIONS));
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    crate::background::wait_all(&mut app);
+    assert_eq!((r["result"]["pending"].as_str(), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "the person asked, nothing written: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A legacy `.ai` save, Version 7 chosen in the save options after Save As's panel, writes a file per
 /// artboard: the one that is the opened file (`poster-Back.ai`) is asked about before anything is
 /// written, over the save options, which Cancel brings back; Replace Anyway writes both artboards'

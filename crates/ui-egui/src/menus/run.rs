@@ -4,6 +4,9 @@ use super::slots::{recent_slot, saved_selection_name, saved_selection_slot, save
 use super::state::{checked, selected_image};
 use super::ui_commands::UI_COMMANDS;
 use super::{Brightness, Face, SaveMode, Value, VectorcraftApp, io, json, next_zoom};
+// VectorCraft Stitch: a save panel's pick that the question before writing over the opened file
+// follows (Export As PNG…'s, at PNG Options' OK).
+use crate::embroidery::replace_opened::picking;
 
 /// Canonical panel id for `window.panel`: a dock tab's or an icon panel's id or display label,
 /// matched case-insensitively (`"Layers"`, `"swatches"`, `"Color Guide"`), or a library panel's id
@@ -181,9 +184,14 @@ fn run_ui_part2(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result<
             Ok(Value::Null)
         }
         "file.exportForScreens" => io::export_for_screens(app, p.clone()),
-        "file.export.png" if s("path").is_none() => io::target_path(app, None, "png").and_then(|path| {
+        "file.export.png" if s("path").is_none() => picking(app, |app| io::target_path(app, None, "png")).and_then(|path| {
             let f = vectorcraft_engine::cmd::fileio::format("png").ok_or("no PNG encoder")?;
             let mut params = if p.is_object() { p.clone() } else { json!({}) };
+            // VectorCraft Stitch: the person picked the file, and is asked about it: a request's
+            // acknowledgeLoss goes.
+            if let Some(o) = params.as_object_mut() {
+                o.remove("acknowledgeLoss");
+            }
             params["format"] = json!("png");
             params["path"] = json!(path);
             // No artboard named: the artboard in use rather than the first (#5502), or each one the

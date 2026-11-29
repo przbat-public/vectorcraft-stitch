@@ -582,6 +582,21 @@ fn the_question_waits_half_a_second() {
     assert!(armed(&app), "armed after the half second");
 }
 
+/// On a Mac, Command-Period dismisses the question as its Cancel would, as Escape does: nothing is
+/// replaced.
+#[test]
+fn command_period_dismisses_the_question_on_a_mac() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    ctx.set_os(egui::os::OperatingSystem::Mac);
+    let steps = undo_steps(&app);
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    assert!(asking(&app), "the question shows");
+    time += 0.05;
+    let command = Modifiers { mac_cmd: true, command: true, ..Default::default() };
+    frame(&mut app, &ctx, time, vec![key(Key::Period, command)]);
+    assert!(!asking(&app) && undo_steps(&app) == steps, "dismissed, nothing replaced");
+}
+
 /// Agents keep a live object as they create: `ui.dialog.set {field: "keep", value: "live"}` (taken though the
 /// window doesn't hold it yet, as every setting is), then `ui.dialog.confirm`; any other `keep` is
 /// refused at confirm, nothing made, and a window closed without Create doesn't remember it.

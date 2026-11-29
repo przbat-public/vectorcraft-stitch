@@ -902,6 +902,28 @@ fn open_writing_over(app: &mut VectorcraftApp, kind: &str, path: &str) {
     assert_eq!(app.ui.dialog.as_ref().map(|d| d.kind.as_str()), Some(kind));
 }
 
+/// Command, as a Mac's host sends it: both of egui's flags for it.
+const MAC_COMMAND: egui::Modifiers = egui::Modifiers { alt: false, ctrl: false, shift: false, mac_cmd: true, command: true };
+
+/// Period pressed with `modifiers`.
+fn period(modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key { key: egui::Key::Period, physical_key: None, pressed: true, repeat: false, modifiers }
+}
+
+/// On a Mac, Command-Period cancels the progress window that an export, an open, a plug-in run and
+/// Image Trace show, as Escape does: its Cancel.
+#[test]
+fn command_period_cancels_the_progress_window_on_a_mac() {
+    let ctx = egui::Context::default();
+    ctx.set_os(egui::os::OperatingSystem::Mac);
+    let mut pressed = None;
+    let mut out = ctx.run_ui(egui::RawInput { events: vec![period(MAC_COMMAND)], ..Default::default() }, |ui| {
+        pressed = crate::export_progress::window(ui.ctx(), "command-period-progress", "Exporting", |_| {});
+    });
+    out.textures_delta.clear();
+    assert_eq!(pressed, Some(crate::export_progress::Pressed::Cancel));
+}
+
 /// Cancel on the question a dialog's OK raised shows that dialog again, with the options it had,
 /// and the status bar says that nothing was written; so does Escape. For the Save PDF, Save for
 /// Office Documents, Text Export Options, Print and Save for Web dialogs.

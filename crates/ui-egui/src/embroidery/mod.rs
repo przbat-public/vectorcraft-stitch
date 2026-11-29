@@ -199,7 +199,9 @@ pub(crate) const ANSWER_WAIT_SECS: f64 = 0.5;
 /// Whether Command-Period was pressed in this frame on a Mac (in a browser on a Mac too, as egui
 /// tells the platform): it cancels the open dialog as Escape does, as in Mac apps (Apple's alerts
 /// guidance, https://developer.apple.com/design/human-interface-guidelines/alerts; the project
-/// owner's choice, 2026-11-28). Command alone: with Shift, Option or Control it is another chord.
+/// owner's choice, 2026-11-28), and so the progress windows (`export_progress::window`) and the
+/// image window's Live bar question; not the update prompt, which `craft-libs` draws and reads
+/// Escape for itself. Command alone: with Shift, Option or Control it is another chord.
 pub(crate) fn command_period(ctx: &egui::Context) -> bool {
     let mac = ctx.os() == egui::os::OperatingSystem::Mac;
     let command_alone = |m: &egui::Modifiers| (m.mac_cmd || m.command) && !m.alt && !m.shift && !m.ctrl;

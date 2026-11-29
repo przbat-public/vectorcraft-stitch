@@ -1711,28 +1711,39 @@ fn the_notes_of_a_file_opened_in_part_say_only_what_it_left_out() {
     let mut s = Session::new();
     s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
     s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
-    let (pdf, locked, ai, ait) = (at("three.pdf"), at("locked.pdf"), at("other-app.ai"), at("other-app.ait"));
+    let (pdf, plain, locked, ai, ait) = (at("three.pdf"), at("plain.pdf"), at("locked.pdf"), at("other-app.ai"), at("other-app.ait"));
+    // three.pdf carries its VectorCraft document (the default preset keeps it); plain.pdf doesn't.
     s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
     s.execute("document.exportPdf", &json!({"path": locked, "security": {"openPassword": "open"}})).unwrap();
     // A .ai and a .ait as another app writes them: a PDF without the VectorCraft document.
     for file in [&ai, &ait] {
         s.execute("document.export", &json!({"path": file, "format": "pdf", "preserveEditing": false})).unwrap();
     }
+    // The document a PDF carries is read only with no pages given: any range leaves it out, even
+    // one naming every page.
     let cases = [
-        (&pdf, json!({"pages": "1-3"}), vec![]),
-        (&pdf, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE]),
+        (&pdf, json!({"pages": "1-3"}), vec![NATIVE_LEFT_OUT_NOTE]),
+        (&pdf, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE, NATIVE_LEFT_OUT_NOTE]),
+        (&plain, json!({"pages": "1-3"}), vec![]),
+        (&plain, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE]),
         (&pdf, json!({"password": "unneeded"}), vec![]),
         (&locked, json!({"password": "open"}), vec![PASSWORD_NOTE]),
         (&ai, json!({"pages": "2"}), vec![PAGES_NOT_OPENED_NOTE, OTHER_APP_AI_NOTE]),
         (&ai, json!({"pages": "1-3"}), vec![OTHER_APP_AI_NOTE]),
         (&ait, json!({}), vec![OTHER_APP_AI_NOTE]),
     ];
+    // Every case's notes compared at once, so that one run shows them all.
+    let mut got = vec![];
+    let mut wanted = vec![];
     for (file, mut open, notes) in cases {
         open["path"] = json!(file);
         s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
         let r = s.execute("document.overwriteLosses", &json!({"path": file})).unwrap();
-        assert_eq!(r["losses"], json!(notes), "{open}");
+        got.push((open.clone(), r["losses"].clone()));
+        wanted.push((open, json!(notes)));
     }
+    assert_eq!(got, wanted);
     std::fs::remove_dir_all(d).ok();
 }
 
@@ -1752,7 +1763,8 @@ fn opening_in_part_answers_with_the_same_warnings() {
     let whole = s.execute("document.open", &json!({"path": pdf})).unwrap();
     let part = s.execute("document.open", &json!({"path": pdf, "pages": "2"})).unwrap();
     assert_eq!(part["warnings"], whole["warnings"], "the same warnings");
-    assert_eq!(s.doc().unwrap().import_losses, [PAGES_NOT_OPENED_NOTE], "the note in the losses");
+    // three.pdf carries its VectorCraft document, which a page range leaves out too.
+    assert_eq!(s.doc().unwrap().import_losses, [PAGES_NOT_OPENED_NOTE, NATIVE_LEFT_OUT_NOTE], "the notes in the losses");
     let other = s.execute("document.open", &json!({"path": ai})).unwrap();
     let said = |r: &Value| OPENED_IN_PART_NOTES.iter().any(|n| r["warnings"].as_array().is_some_and(|w| w.contains(&json!(n))));
     assert!(!said(&part) && !said(&other), "no note in the replies: {part} {other}");
@@ -1766,14 +1778,16 @@ fn opening_in_part_answers_with_the_same_warnings() {
 #[test]
 fn what_reading_in_part_leaves_out_is_noted_in_order() {
     let none: [&str; 0] = [];
-    assert_eq!(LoadOptions::default().left_out(true, false), none);
+    assert_eq!(LoadOptions::default().left_out(true, false, false), none);
+    assert_eq!(LoadOptions::default().left_out(true, false, true), none, "the document a file carries, read");
     let password = LoadOptions { password: Some("x".into()), ..Default::default() };
-    assert_eq!(password.left_out(true, true), [PASSWORD_NOTE]);
-    assert_eq!(password.left_out(true, false), none, "a file that isn't encrypted");
+    assert_eq!(password.left_out(true, true, false), [PASSWORD_NOTE]);
+    assert_eq!(password.left_out(true, false, false), none, "a file that isn't encrypted");
     let native = LoadOptions { native: false, ..Default::default() };
-    assert_eq!(native.left_out(true, false), [NATIVE_LEFT_OUT_NOTE]);
+    assert_eq!(native.left_out(true, false, false), [NATIVE_LEFT_OUT_NOTE]);
     let pages = LoadOptions { pages: Some("1-3".into()), ..Default::default() };
-    assert_eq!(pages.left_out(true, false), none, "a range naming every page");
+    assert_eq!(pages.left_out(true, false, false), none, "a range naming every page");
+    assert_eq!(pages.left_out(true, false, true), [NATIVE_LEFT_OUT_NOTE], "a range of every page leaves the carried document out");
     let all = LoadOptions {
         pages: Some("2".into()),
         crop: vectorcraft_pdf::CropTo::Media,
@@ -1783,7 +1797,7 @@ fn what_reading_in_part_leaves_out_is_noted_in_order() {
         ..Default::default()
     };
     let order = [PAGES_NOT_OPENED_NOTE, OUTSIDE_THE_BOX_NOTE, PASSWORD_NOTE, LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE];
-    assert_eq!(all.left_out(false, true), order);
+    assert_eq!(all.left_out(false, true, true), order);
 }
 
 /// A `.ai` whose editor's private data wasn't read (its note that the art outside its artboards is

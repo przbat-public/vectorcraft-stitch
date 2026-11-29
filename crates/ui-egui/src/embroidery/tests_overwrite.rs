@@ -1444,7 +1444,9 @@ fn a_pdf_opened_in_part_asks_before_it_is_written_over() {
         assert_eq!(app.run(route, params).unwrap()["pending"], LOSS_QUESTION, "{route}");
         let d = app.ui.dialog.as_ref().unwrap();
         assert_eq!(d.str("intro"), crate::et!("Opening it left out:"), "{route}");
-        assert_eq!(d.fields["losses"], json!([vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE]), "{route}");
+        // The pages left out, and the VectorCraft document three.pdf carries, which a range leaves out.
+        let notes = [vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE, vectorcraft_engine::cmd::fileio::NATIVE_LEFT_OUT_NOTE];
+        assert_eq!(d.fields["losses"], json!(notes), "{route}");
         assert_eq!(read(&pdf), bytes, "{route}: nothing written");
         dialogs::cancel(&mut app);
     }
@@ -2326,7 +2328,8 @@ fn a_save_of_a_pdf_opened_at_a_page_asks_one_question() {
     let r = app.run("file.save", json!({})).unwrap();
     assert_eq!(r["pending"], LOSS_QUESTION, "one question, the loss's: {r}");
     let losses = super::replace_opened::pending(&app).map(|q| q.words.losses.clone()).unwrap_or_default();
-    assert_eq!(losses, [vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE]);
+    // The pages left out, and the VectorCraft document three.pdf carries, which a range leaves out.
+    assert_eq!(losses, [vectorcraft_engine::cmd::fileio::PAGES_NOT_OPENED_NOTE, vectorcraft_engine::cmd::fileio::NATIVE_LEFT_OUT_NOTE]);
     assert_eq!(read(&pdf), bytes, "nothing written yet");
     // Replace Anyway, then Save PDF, which a save the panel picked shows next (the project owner's
     // choice), and its OK writes.

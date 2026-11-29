@@ -305,8 +305,10 @@ range leaves one out; what lies outside the box; its password protection, when t
 encrypted; its layers and the art in those that were off; the VectorCraft document it carries; or
 what the app that wrote it keeps in it for itself, unless the note that its editor's private data
 wasn't read says so already), and the question lists them under "Opening it left out:". A range
-naming every page, or a password given for a file that isn't encrypted, leaves nothing out, and is
-no loss. A `.ait` another app wrote counts as a `.ai` does (the project owner's choice,
+naming every page leaves no page out, but a file that carries its VectorCraft document is read
+from it only when no pages are given, so any range, every page included, leaves that document out,
+which is noted. A password given for a file that isn't encrypted leaves nothing out, and is no
+loss. A `.ait` another app wrote counts as a `.ai` does (the project owner's choice,
 2026-11-28). The open's reply and its warnings are as they were: the question and the refusal say
 what it left out. Save already wrote none of them back.
 

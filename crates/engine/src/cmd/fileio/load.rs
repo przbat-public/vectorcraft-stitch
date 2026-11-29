@@ -387,10 +387,12 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
             let opened = vectorcraft_pdf::open_pdf(bytes, opts.password.as_deref());
             // VectorCraft Stitch: a range naming every page leaves none out, and a password given
             // for a file that isn't encrypted protects nothing. A file that didn't open keeps the
-            // range's note: its pages aren't known.
+            // range's note: its pages aren't known. The VectorCraft document the file carries is
+            // read only when no pages are given (below): any range leaves it out.
             if opts.is_partial() {
                 let every = opened.as_ref().map_or(opts.pages.is_none(), |o| every_page(o.page_count(), opts));
-                left_out = opts.left_out(every, opts.password.is_some() && vectorcraft_pdf::is_encrypted(bytes));
+                let carries = opened.as_ref().is_ok_and(|o| o.editing().is_some());
+                left_out = opts.left_out(every, opts.password.is_some() && vectorcraft_pdf::is_encrypted(bytes), carries);
             }
             // Saved with Preserve Editing: the document it carries, unless some pages are picked.
             let editing = (opts.pages.is_none() && opts.native)

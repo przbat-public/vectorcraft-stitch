@@ -135,14 +135,15 @@ impl LoadOptions {
     /// for each, which writing over the file loses: the routes that write there ask first, or are
     /// refused, as over any file whose opening left something out. The pages only when the range
     /// leaves one out (`every_page` false), the password protection only when the file is
-    /// `encrypted` (else the password protected nothing).
-    pub fn left_out(&self, every_page: bool, encrypted: bool) -> Vec<&'static str> {
+    /// `encrypted` (else the password protected nothing), and the VectorCraft document the file
+    /// `carries` whenever pages are given, even every one, since it is read only when none are.
+    pub fn left_out(&self, every_page: bool, encrypted: bool, carries: bool) -> Vec<&'static str> {
         let parts = [
             (!every_page, PAGES_NOT_OPENED_NOTE),
             (self.crop != CropTo::default(), OUTSIDE_THE_BOX_NOTE),
             (self.password.is_some() && encrypted, PASSWORD_NOTE),
             (!self.layers, LAYERS_LEFT_OUT_NOTE),
-            (!self.native, NATIVE_LEFT_OUT_NOTE),
+            (!self.native || (carries && self.pages.is_some()), NATIVE_LEFT_OUT_NOTE),
         ];
         parts.into_iter().filter(|(left, _)| *left).map(|(_, note)| note).collect()
     }

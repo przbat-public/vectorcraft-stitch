@@ -96,16 +96,15 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             cancel::check().map_err(|e| e.to_string())?;
             let enc = fileio::encode_all(&doc, f.id, &params).map_err(|e| e.to_string())?;
             cancel::check().map_err(|e| e.to_string())?;
-            // VectorCraft Stitch: the files named, one of them the opened file asks first (`ASKS_ABOUT`).
-            if let Some(opened) = &opened {
-                let named = enc.named(&doc, &path);
-                if let Some(name) = named.iter().find(|(n, _)| opened.lost_by(n)).map(|(n, _)| n.clone()) {
-                    // A poisoned slot keeps nothing: the question then writes nothing.
-                    if let Ok(mut slot) = keep.lock() {
-                        *slot = Some(named.into_iter().map(|(n, b)| (n, b.into_owned())).collect());
-                    }
-                    return Ok(json!({ ASKS_ABOUT: name }));
+            // VectorCraft Stitch: the files named, one of them the opened file asks first (`ASKS_ABOUT`),
+            // and what the encoder made, with its notes, kept for the question.
+            let hit = opened.as_ref().and_then(|opened| enc.named(&doc, &path).into_iter().map(|(n, _)| n).find(|n| opened.lost_by(n)));
+            if let Some(name) = hit {
+                // A poisoned slot keeps nothing: the question then writes nothing.
+                if let Ok(mut slot) = keep.lock() {
+                    *slot = Some(crate::embroidery::replace_opened::Encoded { doc: doc.clone(), enc });
                 }
+                return Ok(json!({ ASKS_ABOUT: name }));
             }
             let files = write_encoded(write, &doc, &path, &enc)?;
             let mut out = json!({ "path": files.first().unwrap_or(&path), "warnings": enc.warnings });

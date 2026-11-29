@@ -79,8 +79,22 @@ pub(crate) struct Route {
     pub(crate) ext: String,
 }
 
-/// The files an export encoded, by path, as they are to be written.
-pub(crate) type Encoded = Vec<(String, Vec<u8>)>;
+/// What a background export encoded, kept for its question: the files, named as the export names
+/// them under a path ([`Encoded::named`]), and the encoder's notes.
+pub(crate) struct Encoded {
+    /// The document as it was exported: its artboards name the files.
+    pub(crate) doc: std::sync::Arc<vectorcraft_doc::Document>,
+    /// What the encoder made, and its notes.
+    pub(crate) enc: vectorcraft_engine::cmd::fileio::Encoded,
+}
+
+impl Encoded {
+    /// Every file to write for the export's `path` (one per artboard beside it, the images it links
+    /// to), as the export names them.
+    fn named(&self, path: &str) -> Vec<(String, std::borrow::Cow<'_, [u8]>)> {
+        self.enc.named(&self.doc, path)
+    }
+}
 
 /// What the question asks about and runs, kept by the app: an agent can't change it.
 pub(crate) struct Pending {
@@ -601,7 +615,8 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
     }
     if let Some(files) = &q.encoded {
         app.ui.dialog = None;
-        return write_encoded(app, files);
+        let path = q.route.params.get("path").and_then(Value::as_str).unwrap_or(&q.path);
+        return write_encoded(app, files, path);
     }
     let under = dialog_under(&q);
     let Route { command, params, .. } = q.route;
@@ -624,15 +639,26 @@ fn rerun(app: &mut VectorcraftApp, under: Option<Dialog>, run: impl FnOnce(&mut 
     r
 }
 
-/// Write `files`, a background export's as it encoded them, as the export writes its own → the
-/// first file's path; the status bar says what was written.
-fn write_encoded(app: &mut VectorcraftApp, files: &[(String, Vec<u8>)]) -> DialogResult {
-    for (path, bytes) in files {
-        crate::io::write_to(&mut app.services, path, bytes)?;
+/// Write `files`, a background export's as it encoded them, under `path`, the export's, as the export
+/// writes its own → the first file's path. The status bar says what was written, with the encoder's
+/// notes, as the export's own completion does (counting the export's files, not the images they link
+/// to); a write that fails says so in an alert, as the export's own failure does.
+fn write_encoded(app: &mut VectorcraftApp, files: &Encoded, path: &str) -> DialogResult {
+    let named = files.named(path);
+    for (p, bytes) in &named {
+        if let Err(e) = crate::io::write_to(&mut app.services, p, bytes) {
+            crate::io::report_write_error(app, true, path, &e);
+            return Err(e);
+        }
     }
-    let first = files.first().map(|(p, _)| p.clone()).unwrap_or_default();
-    let what = if files.len() > 1 { format!("{} files", files.len()) } else { first.clone() };
-    app.status(format!("Exported {what}"));
+    let own: Vec<&str> = named.iter().take(files.enc.files.len()).map(|(p, _)| p.as_str()).collect();
+    let first = own.first().copied().unwrap_or(path).to_string();
+    let what = if own.len() > 1 { format!("{} files", own.len()) } else { first.clone() };
+    let notes = &files.enc.warnings;
+    app.status(match notes.first() {
+        Some(note) => crate::io::exported_with_notes(&what, notes.len(), note),
+        None => format!("Exported {what}"),
+    });
     Ok(json!({ "path": first }))
 }
 

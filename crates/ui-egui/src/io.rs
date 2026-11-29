@@ -35,8 +35,10 @@ pub use save::{ask_format_options, ask_pdf_options, remember_active_artboard, re
 pub(crate) use save::{export_path, is_web, report_saved, target_path, write_named, write_reporting, write_to};
 // VectorCraft Stitch: the question's Save As… picks a name of its own.
 pub(crate) use save::{copy_name_pick, pick_named};
+// VectorCraft Stitch: the alert of a background export's write that the question's Replace Anyway made.
+pub(crate) use save::report_write_error;
 #[cfg(test)]
-pub(crate) use save::{report_write_error, saved_status};
+pub(crate) use save::saved_status;
 
 #[cfg(test)]
 mod tests {

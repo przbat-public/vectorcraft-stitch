@@ -1318,6 +1318,53 @@ fn a_background_export_asks_about_and_writes_what_it_encoded() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// What a raster export notes about an image it couldn't decode (`vectorcraft_render`'s words).
+const UNDECODED: &str = "an image couldn't be decoded and is missing from the picture";
+/// The side of the picture placed in the notes' test, pixels.
+const PICTURE_SIDE: u32 = 10;
+
+/// A PNG of `side` × `side` red pixels.
+fn red_png(side: u32) -> Vec<u8> {
+    let mut out = vec![];
+    let picture = image::RgbaImage::from_pixel(side, side, image::Rgba([255, 0, 0, 255]));
+    picture.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    out
+}
+
+/// Replace Anyway on a background export's question reports the export's notes, as the export's own
+/// completion does ("with 1 note: …"), counting the export's own files.
+#[test]
+fn a_background_exports_replace_anyway_reports_its_notes() {
+    let d = dir("background-notes");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    vectorcraft_testkit::fixtures::place_cut_png(&mut app.session, &red_png(PICTURE_SIDE), json!({}));
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION));
+    ok(&mut app);
+    assert!(read(&front).starts_with(PNG_SIGNATURE), "written");
+    assert_eq!(app.ui.status, format!("Exported 2 files with 1 note: {UNDECODED}"));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// And a write that fails says so in an alert, as the export's own failure does.
+#[test]
+fn a_background_exports_failed_replace_anyway_says_so_in_an_alert() {
+    let d = dir("background-fails");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION));
+    app.services.write = Some(Box::new(|_: &str, _: &[u8]| Err("the disk is full".to_string())));
+    let _ = dialogs::confirm(&mut app);
+    let alert = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::confirm::MESSAGE).map(|d| d.str("message"));
+    assert_eq!(alert.as_deref(), Some("Can't export “poster.png”."), "{:?}", app.ui.dialog.as_ref().map(|d| &d.fields));
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A question a background export raises while another dialog is open waits: that dialog stays,
 /// with its fields, and the question shows once it has closed.
 #[test]

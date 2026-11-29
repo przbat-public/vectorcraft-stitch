@@ -201,14 +201,16 @@ pub(crate) const ANSWER_WAIT_SECS: f64 = 0.5;
 /// guidance, https://developer.apple.com/design/human-interface-guidelines/alerts; the project
 /// owner's choice, 2026-11-28), and so the progress windows (`export_progress::window`) and the
 /// image window's Live bar question; not the update prompt, which `craft-libs` draws and reads
-/// Escape for itself. Command alone: with Shift, Option or Control it is another chord.
+/// Escape for itself. Command matched as egui matches its own chords (`Modifiers::matches_logically`):
+/// Shift or Option may be what types the period (French and Belgian AZERTY layouts need Shift), so
+/// they make no other chord; with Control it is another one.
 pub(crate) fn command_period(ctx: &egui::Context) -> bool {
     let mac = ctx.os() == egui::os::OperatingSystem::Mac;
-    let command_alone = |m: &egui::Modifiers| (m.mac_cmd || m.command) && !m.alt && !m.shift && !m.ctrl;
+    let command = |m: &egui::Modifiers| m.matches_logically(egui::Modifiers::COMMAND) && !m.ctrl;
     mac && ctx.input(|i| {
-        i.events.iter().any(
-            |e| matches!(e, egui::Event::Key { key: egui::Key::Period, pressed: true, repeat: false, modifiers, .. } if command_alone(modifiers)),
-        )
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { key: egui::Key::Period, pressed: true, repeat: false, modifiers, .. } if command(modifiers)))
     })
 }
 

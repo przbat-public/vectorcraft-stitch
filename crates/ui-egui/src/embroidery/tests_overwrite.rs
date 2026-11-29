@@ -924,6 +924,25 @@ fn command_period_cancels_the_progress_window_on_a_mac() {
     assert_eq!(pressed, Some(crate::export_progress::Pressed::Cancel));
 }
 
+/// On a Mac, Command-Period cancels the question with Shift held too, which some layouts need to type
+/// the period (French and Belgian AZERTY): the chord is matched as egui matches its own.
+#[test]
+fn command_period_with_shift_cancels_the_question_on_a_mac() {
+    let d = dir("command-period-shift");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    f.ctx.set_os(egui::os::OperatingSystem::Mac);
+    open_writing_over(&mut app, SAVE_PDF_DIALOG, &path);
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let shifted = egui::Modifiers { shift: true, ..MAC_COMMAND };
+    f.next(&mut app, vec![period(shifted)]);
+    assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "cancelled: Save PDF again");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Cancel on the question a dialog's OK raised shows that dialog again, with the options it had,
 /// and the status bar says that nothing was written; so does Escape. For the Save PDF, Save for
 /// Office Documents, Text Export Options, Print and Save for Web dialogs.

@@ -124,6 +124,11 @@ pub(crate) struct Pending {
     /// The dialog it was asked over, as it was: the one whose OK ran its route ([`ask`]), which Cancel
     /// shows again and the route runs again under; none for a question that waited for another.
     under: Option<Value>,
+    /// The folders the request that asked it may read and write, an agent's when an agent's request
+    /// asked it: the person's answer writes inside them, as everything an agent starts does
+    /// (upstream's promise, `VectorcraftApp::with_automation_roots`). The person's own questions
+    /// have none.
+    scope: vectorcraft_engine::file_access::ScopeHandle,
 }
 
 /// The question waiting for an answer, if any (for the tests: the app's own code reads its field).
@@ -250,7 +255,8 @@ fn new_pending(
 ) -> Pending {
     app.embroidery.questions_asked = app.embroidery.questions_asked.wrapping_add(1);
     let id = app.embroidery.questions_asked;
-    Pending { id, doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded, under }
+    let scope = vectorcraft_engine::file_access::ScopeHandle::capture();
+    Pending { id, doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded, under, scope }
 }
 
 /// Show question `q` now, or keep it waiting its turn while another question shows or waits, a
@@ -315,8 +321,20 @@ fn dialog_under(q: &Pending) -> Option<Dialog> {
 /// export's completion, it
 /// takes no dialog under it and waits its turn as every question does ([`show_or_wait`]): while any
 /// dialog is open, as messages from background work wait.
-pub(crate) fn ask_encoded(app: &mut VectorcraftApp, words: Words, path: &str, doc: u64, route: Route, files: Encoded) {
-    let q = new_pending(app, doc, words, path, route, Some(files), None);
+///
+/// It is answered inside `scope`, the folders of the request that started the export: its
+/// completion runs outside them.
+pub(crate) fn ask_encoded(
+    app: &mut VectorcraftApp,
+    words: Words,
+    path: &str,
+    doc: u64,
+    route: Route,
+    files: Encoded,
+    scope: vectorcraft_engine::file_access::ScopeHandle,
+) {
+    let mut q = new_pending(app, doc, words, path, route, Some(files), None);
+    q.scope = scope;
     show_or_wait(app, q);
 }
 
@@ -635,6 +653,11 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
         app.status(crate::picks::dialog_gone());
         return Ok(Value::Null);
     };
+    q.scope.clone().run(|| answer(app, q))
+}
+
+/// The person's answer to question `q`, inside the folders of the request that asked it.
+fn answer(app: &mut VectorcraftApp, q: Pending) -> DialogResult {
     if !on_its_document(app, q.doc) {
         app.ui.dialog = None;
         nothing_written(app, &q.path);
@@ -705,7 +728,8 @@ fn write_encoded_as(app: &mut VectorcraftApp, doc: u64, mut route: Route, files:
     if let Some(o) = route.params.as_object_mut() {
         o.insert("path".into(), json!(path));
     }
-    ask_encoded(app, words, &hit, doc, route, files);
+    // Asked again inside the same folders: this runs inside them.
+    ask_encoded(app, words, &hit, doc, route, files, vectorcraft_engine::file_access::ScopeHandle::capture());
     Ok(json!({ "pending": KIND }))
 }
 
@@ -752,8 +776,9 @@ fn answered_later(app: &mut VectorcraftApp, id: u64, pick: &crate::FilePick) {
         return;
     };
     match picking(app, |app| crate::io::pick_named(app, pick)) {
+        // Written inside the folders of the request that asked it.
         Ok(path) => {
-            if let Err(e) = write_elsewhere(app, q, path) {
+            if let Err(e) = q.scope.clone().run(|| write_elsewhere(app, q, path)) {
                 app.status(e);
             }
         }

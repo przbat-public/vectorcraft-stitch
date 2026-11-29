@@ -1423,6 +1423,76 @@ fn the_window_stays_open_while_a_question_shows() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The app confining agents to reading `in` and writing `out` in `d` (as `tests/automation.rs` builds
+/// one), its writers checked against those folders, from the background thread too; `outside` is
+/// neither.
+fn confined_app(d: &Path) -> (VectorcraftApp, Sender<ControlRequest>) {
+    for folder in ["in", "out", "outside"] {
+        std::fs::create_dir_all(d.join(folder)).unwrap();
+    }
+    let write_shared: crate::background::SharedWriteFn = std::sync::Arc::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()));
+    let services = Services { write_shared: Some(write_shared), ..files() };
+    let roots = vectorcraft_engine::file_access::AutomationRoots::new(&[&d.join("in")], &[&d.join("out")]).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    (VectorcraftApp::new(Session::new(), services).with_control(rx).with_automation_roots(roots), tx)
+}
+
+/// The alert's detail, if an alert is the open dialog.
+fn alert_detail(app: &VectorcraftApp) -> Option<String> {
+    app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::confirm::MESSAGE).map(|d| d.str("detail"))
+}
+
+/// The person's answer to a question an agent's request raised writes only inside that request's
+/// folders, as everything an agent starts does (upstream's promise): an agent's Export As with a file
+/// per artboard outside them, its Front file the opened one, writes nothing there on the person's
+/// Replace Anyway, and the alert says why.
+#[test]
+fn the_persons_answer_writes_inside_the_agents_folders() {
+    let d = dir("answer-confined-export");
+    let (mut app, tx) = confined_app(&d);
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+    }
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let outside = d.join("outside");
+    let front = path_in(&outside, "poster-Front.png");
+    std::fs::write(&front, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(front.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    let params = json!({"path": path_in(&outside, "poster.png"), "format": "png", "useArtboards": true});
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": params}));
+    assert_eq!(r["ok"], true, "{r}");
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the person asked");
+    let _ = dialogs::confirm(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_eq!(read(&front), AS_OPENED, "nothing written over the opened file");
+    assert!(std::fs::metadata(path_in(&outside, "poster-Back.png")).is_err(), "nor beside it");
+    let why = alert_detail(&app);
+    assert!(why.as_deref().is_some_and(|w| w.contains("outside the write root")), "the alert says why: {why:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// So does the person's Replace Anyway on the question an agent's Save As raised, given a path
+/// outside its folders that is the opened file: nothing is written there, and the alert says why.
+#[test]
+fn the_persons_answer_to_an_agents_save_writes_inside_its_folders() {
+    let d = dir("answer-confined-save");
+    let (mut app, tx) = confined_app(&d);
+    let path = marked_as_opened(&mut app, &d.join("outside"), "opened.vectorcraft");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": {"path": path}}));
+    assert_eq!(r["result"]["pending"], LOSS_QUESTION, "the person asked: {r}");
+    let _ = dialogs::confirm(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_eq!(read(&path), AS_OPENED, "nothing written over the opened file");
+    let why = alert_detail(&app);
+    assert!(why.as_deref().is_some_and(|w| w.contains("outside the write root")), "the alert says why: {why:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// What a raster export notes about an image it couldn't decode (`vectorcraft_render`'s words).
 const UNDECODED: &str = "an image couldn't be decoded and is missing from the picture";
 /// The side of the picture placed in the notes' test, pixels.

@@ -121,6 +121,9 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     // VectorCraft Stitch: the question's route: the export's params and path, whose extension its
     // Save As… picks a name for (both its answers write what the export encoded).
     let asked_again = again.clone();
+    // VectorCraft Stitch: the folders of the request that starts the export, which the question's
+    // answer writes inside.
+    let scope = vectorcraft_engine::file_access::ScopeHandle::capture();
     let mut r = background::run_with_progress(app, enabled, label, None, Some(progress), work, move |app, r| {
         // A file written before the Cancel arrived is reported as written.
         if r.is_err() && asked.cancelled() {
@@ -145,7 +148,7 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
                 o.insert("path".into(), json!(failed));
             }
             let route = crate::embroidery::replace_opened::Route { command: "file.exportAs".into(), params, ext: fileio::extension(&failed) };
-            crate::embroidery::replace_opened::ask_encoded(app, words, name, doc, route, files);
+            crate::embroidery::replace_opened::ask_encoded(app, words, name, doc, route, files, scope);
             return Ok(json!({ "pending": crate::embroidery::replace_opened::KIND }));
         }
         let what = match r["files"].as_array() {

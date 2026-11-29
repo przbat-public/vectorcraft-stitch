@@ -443,8 +443,8 @@ pub(crate) fn order(windows: bool) -> [Answer; 3] {
     if windows { [Answer::Replace, Answer::SaveAs, Answer::Cancel] } else { [Answer::SaveAs, Answer::Cancel, Answer::Replace] }
 }
 
-/// The list of what is lost: the most of it shown before it scrolls, and the room above and below
-/// it, points (about five lines of the interface's text).
+/// The list of what is lost: the most of it shown before it scrolls, points (about five lines of the
+/// interface's text), and the room above and below it, points (an estimate).
 const LIST_HEIGHT: f32 = 96.0;
 const LIST_GAP: f32 = 6.0;
 /// The room between two buttons, points (as the shared frame's).

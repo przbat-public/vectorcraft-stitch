@@ -940,8 +940,10 @@ impl SaveJob {
         let boards = if legacy { super::legacy_ai::artboards(cmd, f, &self.doc, &self.params).unwrap_or_default() } else { self.boards.clone() };
         let several = if legacy { boards.len() > 1 } else { !boards.is_empty() };
         let Some(path) = self.plan.path.as_deref().filter(|_| several) else { return vec![] };
-        let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
-        let file = std::path::Path::new(&path[dir.len()..]);
+        // Split after the last separator, as Encoded::named splits it.
+        let at = path.rfind(['/', '\\']).map_or(0, |i| i + 1);
+        let (dir, name) = (path.get(..at).unwrap_or_default(), path.get(at..).unwrap_or(path));
+        let file = std::path::Path::new(name);
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
         super::artboard_file_names(&self.doc, &boards).into_iter().map(|name| format!("{dir}{stem}-{name}{ext}")).collect()

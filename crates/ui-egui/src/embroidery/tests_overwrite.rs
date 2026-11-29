@@ -1489,6 +1489,22 @@ fn a_caught_panic_leaves_no_pick_behind() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save As… on the question about an opened `.svgz`, which an SVG export to that name writes
+/// compressed, offers a `.svgz`: its panel suggests "… copy.svgz".
+#[test]
+fn save_as_on_an_svgz_question_offers_an_svgz() {
+    let d = dir("svgz");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.svgz");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    assert_eq!(crate::io::export(&mut app, Some("svg"), Some(path.clone()), &json!({})).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, None);
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert!(suggested.borrow().first().is_some_and(|n| n.ends_with(" copy.svgz")), "{:?}", suggested.borrow());
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

@@ -53,6 +53,13 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     // dropped; a pick the question follows.
     let from_panel = path.is_none();
     let path = crate::embroidery::replace_opened::picking(app, |app| export_path(app, path, f))?;
+    // VectorCraft Stitch: upstream's switch to SVGZ, moved up from the background export's set-up, so
+    // that the question before writing over the opened file and its Save As… see the format written.
+    // An SVG given a .svgz name is written compressed.
+    let f = match fileio::format_for_name(&path) {
+        Some(z) if f.id == "svg" && z.id == "svgz" => z,
+        _ => f,
+    };
     let mut again = params.clone();
     if let Some(o) = again.as_object_mut() {
         o.insert("format".into(), json!(f.id));
@@ -75,11 +82,6 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     let record = opened.clone();
     let encoded: std::sync::Arc<std::sync::Mutex<Option<crate::embroidery::replace_opened::Encoded>>> = Default::default();
     let keep = encoded.clone();
-    // An SVG given a .svgz name is written compressed.
-    let f = match fileio::format_for_name(&path) {
-        Some(z) if f.id == "svg" && z.id == "svgz" => z,
-        _ => f,
-    };
     // Background Export: encoded and written from this snapshot while editing goes on. The
     // encoder is told the file it writes (an exporter plug-in gets its name and extension).
     let label = format!("Exporting {}", fileio::file_name(&path));

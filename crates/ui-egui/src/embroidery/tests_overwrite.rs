@@ -1343,6 +1343,86 @@ fn a_background_exports_save_as_writes_what_it_encoded() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Quit while a background export's question is due, the document saved: the question shows first
+/// and nothing quits; once the person answers (`replace`: Replace Anyway, else Cancel), the quit goes
+/// on (the project owner's choice), and only Replace Anyway writes the opened file.
+fn quit_with_a_question(tag: &str, replace: bool) {
+    let d = dir(tag);
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    app.session.doc_mut().unwrap().mark_saved();
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let _ = crate::unsaved::close_all(&mut app, "quit");
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question first");
+    assert_ne!(app.ui.status, "quit", "not quitting while it shows");
+    if replace {
+        ok(&mut app);
+    } else {
+        dialogs::cancel(&mut app);
+    }
+    frame_end(&mut app);
+    assert_eq!(app.ui.status, "quit", "quitting once it is answered");
+    assert_eq!(read(&front) == AS_OPENED, !replace, "written by Replace Anyway only");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Quitting shows the question first, and quits after its Cancel.
+#[test]
+fn quitting_shows_the_question_first_and_quits_after_its_cancel() {
+    quit_with_a_question("quit-cancel", false);
+}
+
+/// Quitting shows the question first, and quits after its Replace Anyway, which writes.
+#[test]
+fn quitting_shows_the_question_first_and_quits_after_replace_anyway() {
+    quit_with_a_question("quit-replace", true);
+}
+
+/// With no question showing or waiting, Quit quits at once, as before.
+#[test]
+fn quitting_with_no_question_quits_at_once() {
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    app.session.doc_mut().unwrap().mark_saved();
+    let _ = crate::unsaved::close_all(&mut app, "quit");
+    assert_eq!(app.ui.status, "quit");
+}
+
+/// A frame of the app with the window's close button pressed → the commands the app sent its window.
+fn close_window(f: &mut Frames, app: &mut VectorcraftApp) -> Vec<egui::ViewportCommand> {
+    f.time += FRAME;
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, SCREEN);
+    let mut raw = egui::RawInput { time: Some(f.time), screen_rect: Some(screen), ..Default::default() };
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    let mut out = f.ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+    out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.commands.clone()).unwrap_or_default()
+}
+
+/// The window's close button while a background export's question is due: the window stays (its
+/// close is cancelled, as for unsaved changes), the question shows, and the quit goes on once it is
+/// answered.
+#[test]
+fn the_window_stays_open_while_a_question_shows() {
+    let d = dir("window-stays");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    app.session.doc_mut().unwrap().mark_saved();
+    let mut f = Frames::new(&mut app);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let commands = close_window(&mut f, &mut app);
+    assert!(commands.contains(&egui::ViewportCommand::CancelClose), "the window stays: {commands:?}");
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question shows");
+    dialogs::cancel(&mut app);
+    f.next(&mut app, vec![]);
+    assert_eq!(app.ui.status, "quit", "quitting once it is answered");
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// What a raster export notes about an image it couldn't decode (`vectorcraft_render`'s words).
 const UNDECODED: &str = "an image couldn't be decoded and is missing from the picture";
 /// The side of the picture placed in the notes' test, pixels.

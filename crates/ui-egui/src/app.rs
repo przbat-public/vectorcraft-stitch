@@ -383,6 +383,10 @@ impl VectorcraftApp {
             } else if self.file_sheet_open() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.status(picks::busy());
+            } else if crate::embroidery::replace_opened::quit_after_questions(self).is_some() {
+                // VectorCraft Stitch: a question before writing over an opened file shows first, as
+                // unsaved changes do; the quit goes on once it is answered.
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             } else if unsaved::any_dirty(self) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 if let Err(e) = unsaved::close_all(self, "quit") {

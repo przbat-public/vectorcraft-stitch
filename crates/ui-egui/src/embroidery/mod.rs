@@ -125,6 +125,8 @@ pub struct Embroidery {
     pub(crate) running_ok: Option<String>,
     /// How many such questions were asked: the last one's id (`replace_opened::Pending::id`).
     pub(crate) questions_asked: u64,
+    /// A quit that waits for such questions to be answered ([`replace_opened::quit_after_questions`]).
+    pub(crate) quit_after: bool,
     /// The path a route runs with that the person picked in a save panel ([`replace_opened::with_picked`]).
     pub(crate) picked_path: Option<String>,
     /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).

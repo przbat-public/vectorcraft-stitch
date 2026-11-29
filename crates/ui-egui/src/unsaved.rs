@@ -45,6 +45,13 @@ pub fn close(app: &mut VectorcraftApp, i: usize) -> Result<Value, String> {
 pub fn close_all(app: &mut VectorcraftApp, then: &str) -> Result<Value, String> {
     refuse_while_picking(app)?;
     finish_pending(app);
+    // VectorCraft Stitch: a question before writing over an opened file shows first, as unsaved
+    // changes do; the quit goes on once it is answered (`replace_opened::quit_after_questions`).
+    if then == "quit"
+        && let Some(r) = crate::embroidery::replace_opened::quit_after_questions(app)
+    {
+        return Ok(r);
+    }
     if let Some(i) = app.session.documents().iter().position(|d| d.is_dirty()) {
         return ask(app, i, then);
     }

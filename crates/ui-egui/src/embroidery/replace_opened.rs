@@ -436,6 +436,7 @@ fn focus_back_id() -> egui::Id {
 pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     follow_its_dialog(app);
     show_waiting(app);
+    quit_once_answered(app);
     if app.ui.dialog.as_ref().is_some_and(|d| d.kind == KIND) {
         return;
     }
@@ -449,6 +450,30 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
         && app.ui.dialog.is_none()
     {
         ctx.memory_mut(|m| m.request_focus(back));
+    }
+}
+
+/// Quitting (File › Quit, or the window's close button) while a question shows or waits: the
+/// questions show first, as unsaved changes do, and the quit goes on once every one has been
+/// answered, whatever the answers (the project owner's choice, 2026-11-29) → `{pending}` while they
+/// wait; `None` when there is none, and the quit goes on now.
+pub(crate) fn quit_after_questions(app: &mut VectorcraftApp) -> Option<Value> {
+    if app.embroidery.replace.is_none() && app.embroidery.replace_waiting.is_empty() {
+        return None;
+    }
+    app.embroidery.quit_after = true;
+    Some(json!({ "pending": KIND }))
+}
+
+/// A quit the questions held back goes on once none shows or waits: it asks about unsaved changes,
+/// then quits, as Quit does.
+fn quit_once_answered(app: &mut VectorcraftApp) {
+    if !app.embroidery.quit_after || app.embroidery.replace.is_some() || !app.embroidery.replace_waiting.is_empty() {
+        return;
+    }
+    app.embroidery.quit_after = false;
+    if let Err(e) = crate::unsaved::close_all(app, "quit") {
+        app.status(e);
     }
 }
 

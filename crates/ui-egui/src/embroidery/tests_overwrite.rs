@@ -1365,6 +1365,47 @@ fn the_dialog_brought_back_gets_the_keyboard() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Shown again after Save As…'s own question whether to replace another file is cancelled, the
+/// question waits its arming time again: a click on Replace Anyway at once answers nothing, and one
+/// after the half second writes.
+#[test]
+fn the_question_shown_again_waits_its_arming_time() {
+    let d = dir("armed-again");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    std::fs::write(path_in(&d, "other.pdf"), AS_OPENED).unwrap();
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let mut f = Frames::new(&mut app);
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    let nodes = f.next(&mut app, vec![]);
+    // Save As…, its panel given a name the app completes to another file, which is there.
+    let typed = path_in(&d, "other");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    click(&mut f, &mut app, middle(button(&nodes, SAVE_AS).1));
+    assert_eq!(kind(&app), Some(crate::dialogs::confirm::REPLACE), "asked whether to replace other.pdf");
+    dialogs::cancel(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "the question again");
+    let nodes = f.next(&mut app, vec![]);
+    click(&mut f, &mut app, middle(button(&nodes, REPLACE_ANYWAY).1));
+    let at_once = (kind(&app) == Some(LOSS_QUESTION), read(&path) == AS_OPENED);
+    f.after(&mut app, wait);
+    let nodes = f.next(&mut app, vec![]);
+    // Clicked again after the half second, while it still shows (a first click that answered has
+    // closed it).
+    let again = nodes.iter().find(|(_, n)| n.role() == Role::Button && n.label() == Some(REPLACE_ANYWAY)).map(|(_, n)| middle(n));
+    if let Some(at) = again {
+        click(&mut f, &mut app, at);
+    }
+    crate::background::wait_all(&mut app);
+    let written = read(&path).starts_with(PDF_MAGIC);
+    assert_eq!((at_once, written), ((true, true), true), "nothing at once, written after the wait");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

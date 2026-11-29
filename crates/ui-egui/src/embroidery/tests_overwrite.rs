@@ -1521,6 +1521,20 @@ fn save_as_never_suggests_the_file_asked_about() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// `ui.dialog.set` on the question is refused in its own words: only the person answers it, and an
+/// agent can only cancel it; the refusal lists no fields to set.
+#[test]
+fn setting_the_questions_fields_is_refused_in_its_own_words() {
+    let d = dir("set-refused");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let r = request(&mut app, &tx, "ui.dialog.set", json!({"field": "message", "value": "yes"}));
+    let e = r["error"].as_str().unwrap_or_default().to_string();
+    assert_eq!((e.contains(ONLY_THE_PERSON), e.contains("its fields")), (true, false), "{r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

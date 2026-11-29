@@ -282,6 +282,42 @@ fn replace_anyway_after_a_save_panel_shows_svg_options_and_asks_once() {
     assert!(text.contains("10.1") && !text.contains("10.12"), "one decimal: {text}");
 }
 
+/// The exporter plug-in the parameters' test installs (plug-ins are the whole process's: it removes
+/// it again), and its file's extension.
+const TEST_EXPORTER: &str = "test.overwrite.parameters";
+const TEST_EXPORTER_EXT: &str = "tov";
+
+/// An exporter plug-in's parameters dialog writes while still open, as EPS and SVG Options do: its OK
+/// over the opened file asks, and Cancel on the question brings it back with its fields.
+#[test]
+fn cancel_on_the_question_brings_back_an_exporters_parameters() {
+    use vectorcraft_plugins::wat as tpl;
+    let d = dir("exporter-parameters");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, &format!("opened.{TEST_EXPORTER_EXT}"));
+    let params = r#"{"density":{"type":"number","min":0,"max":10,"default":4}}"#;
+    let manifest = tpl::exporter(TEST_EXPORTER, &format!(r#"["{TEST_EXPORTER_EXT}"]"#), params);
+    let wasm = wat::parse_str(tpl::echo_exporter(&manifest, tpl::Echo::Params)).unwrap();
+    app.run("plugin.install", json!({"dataBase64": vectorcraft_format::base64_encode(&wasm)})).unwrap();
+    // Export As's OK: its save panel picks the opened file, then the exporter's parameters.
+    app.run("file.exportAs", json!({"format": TEST_EXPORTER_EXT})).unwrap();
+    let _ = dialogs::confirm(&mut app);
+    let parameters = kind(&app) == Some(dialogs::plugin::EXPORT_KIND);
+    if let Some(d) = app.ui.dialog.as_mut() {
+        d.fields.insert("density".into(), json!(7));
+    }
+    let before = app.ui.dialog.as_ref().map(options);
+    let asked = dialogs::confirm(&mut app).ok().and_then(|r| r["pending"].as_str().map(str::to_string));
+    dialogs::cancel(&mut app);
+    let back = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::plugin::EXPORT_KIND).map(options);
+    app.run("plugin.remove", json!({"id": TEST_EXPORTER})).unwrap();
+    assert!(parameters, "the exporter's parameters after the panel");
+    assert_eq!(asked.as_deref(), Some(LOSS_QUESTION), "their OK asks");
+    assert_eq!(back, before, "Cancel brings them back with their fields");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The yes Replace Anyway carries into Save PDF is the person's: an agent's OK of that dialog asks
 /// the person again, and writes nothing.
 #[test]

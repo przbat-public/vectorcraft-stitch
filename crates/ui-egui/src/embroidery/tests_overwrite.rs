@@ -943,6 +943,31 @@ fn command_period_with_shift_cancels_the_question_on_a_mac() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// On a Mac, Command-Period with a dropdown open in a dialog closes the dropdown, as Escape does, and
+/// leaves the dialog open.
+#[test]
+fn command_period_closes_a_dropdown_open_in_a_dialog() {
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    let mut f = Frames::new(&mut app);
+    f.ctx.set_os(egui::os::OperatingSystem::Mac);
+    crate::dialogs::open_save_pdf(&mut app, &json!({})).unwrap();
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    // A dropdown in Save PDF's own window: the app's bars behind the dialog have dropdowns too.
+    let window = nodes.iter().find(|(_, n)| n.role() == Role::Window && n.label() == Some("Save PDF")).map(|(id, _)| *id).expect("Save PDF's window");
+    let inside = under(&nodes, window);
+    let dropdown =
+        nodes.iter().find(|(id, n)| n.role() == Role::ComboBox && inside.contains(id)).map(|(_, n)| middle(n)).expect("a dropdown in Save PDF");
+    click(&mut f, &mut app, dropdown);
+    f.next(&mut app, vec![]);
+    assert!(egui::Popup::is_any_open(&f.ctx), "the dropdown opened");
+    f.next(&mut app, vec![period(MAC_COMMAND)]);
+    f.next(&mut app, vec![]);
+    let closed = !egui::Popup::is_any_open(&f.ctx);
+    assert_eq!((closed, kind(&app)), (true, Some(SAVE_PDF_DIALOG)), "the dropdown closed, the dialog open");
+}
+
 /// Cancel on the question a dialog's OK raised shows that dialog again, with the options it had,
 /// and the status bar says that nothing was written; so does Escape. For the Save PDF, Save for
 /// Office Documents, Text Export Options, Print and Save for Web dialogs.

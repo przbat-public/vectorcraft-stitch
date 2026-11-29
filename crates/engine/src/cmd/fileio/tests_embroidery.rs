@@ -1657,6 +1657,8 @@ fn overwrite_losses_lists_every_loss_and_touches_nothing() {
 /// A PDF opened in part (one of its pages, another box, without its layers) and a `.ai` another app
 /// wrote are losses too: writing over the file is refused, in words that name what was left out,
 /// and nothing is written; `acknowledgeLoss` writes it. Opened whole, the PDF is written over at once.
+/// The box and the layers are asked of a PDF without the VectorCraft document: a PDF carrying one,
+/// opened with no pages given, is restored from it whole, and takes neither.
 #[test]
 fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
     let d = std::env::temp_dir().join(format!("vc-opened-in-part-{}", std::process::id()));
@@ -1672,10 +1674,13 @@ fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
     let other_app = at("other-app.ai");
     s.execute("document.export", &json!({"path": other_app, "format": "pdf", "preserveEditing": false})).unwrap();
     let other_bytes = std::fs::read(&other_app).unwrap();
+    let plain = at("plain.pdf");
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    let plain_bytes = std::fs::read(&plain).unwrap();
     let cases = [
         (pdf.clone(), json!({"pages": "2"}), PAGES_NOT_OPENED_NOTE),
-        (pdf.clone(), json!({"cropTo": "media"}), OUTSIDE_THE_BOX_NOTE),
-        (pdf.clone(), json!({"layers": false}), LAYERS_LEFT_OUT_NOTE),
+        (plain.clone(), json!({"cropTo": "media"}), OUTSIDE_THE_BOX_NOTE),
+        (plain.clone(), json!({"layers": false}), LAYERS_LEFT_OUT_NOTE),
         (other_app.clone(), json!({}), OTHER_APP_AI_NOTE),
     ];
     for (file, mut open, note) in cases {
@@ -1687,7 +1692,13 @@ fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
                 Err(e) => e.to_string(),
             };
             assert!(e.contains(note) && e.contains("acknowledgeLoss: true"), "{open} {cmd}: {e}");
-            let before = if file == other_app { &other_bytes } else { &bytes };
+            let before = if file == other_app {
+                &other_bytes
+            } else if file == plain {
+                &plain_bytes
+            } else {
+                &bytes
+            };
             assert_eq!(&std::fs::read(&file).unwrap(), before, "{open} {cmd}: nothing written");
         }
     }
@@ -1734,6 +1745,39 @@ fn the_notes_of_a_file_opened_in_part_say_only_what_it_left_out() {
         (&ait, json!({}), vec![OTHER_APP_AI_NOTE]),
     ];
     // Every case's notes compared at once, so that one run shows them all.
+    let mut got = vec![];
+    let mut wanted = vec![];
+    for (file, mut open, notes) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        let r = s.execute("document.overwriteLosses", &json!({"path": file})).unwrap();
+        got.push((open.clone(), r["losses"].clone()));
+        wanted.push((open, json!(notes)));
+    }
+    assert_eq!(got, wanted);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The VectorCraft document a PDF carries, read whole (no pages given), takes neither the box nor
+/// the layers asked for, so nothing of them is left out; a PDF without one, read from its pages,
+/// leaves out what lies outside the box, and its layers.
+#[test]
+fn a_restored_document_leaves_out_no_box_or_layers() {
+    let d = std::env::temp_dir().join(format!("vc-restored-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, plain) = (at("carries.pdf"), at("plain.pdf"));
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    let cases = [
+        (&pdf, json!({"cropTo": "art"}), vec![]),
+        (&pdf, json!({"layers": false}), vec![]),
+        (&plain, json!({"cropTo": "art"}), vec![OUTSIDE_THE_BOX_NOTE]),
+        (&plain, json!({"layers": false}), vec![LAYERS_LEFT_OUT_NOTE]),
+    ];
     let mut got = vec![];
     let mut wanted = vec![];
     for (file, mut open, notes) in cases {
@@ -1852,13 +1896,17 @@ fn overwrite_losses_of_a_whole_file_and_through_a_link() {
     s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
     s.execute("document.open", &json!({"path": pdf})).unwrap();
     assert_eq!(s.execute("document.overwriteLosses", &json!({"path": pdf})).unwrap(), nothing, "opened whole");
-    s.execute("document.open", &json!({"path": pdf, "layers": false})).unwrap();
+    // Without its layers: a PDF without the VectorCraft document, which a restored document would
+    // take whole.
+    let plain = at("plain.pdf");
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    s.execute("document.open", &json!({"path": plain, "layers": false})).unwrap();
     let link = at("link.pdf");
     #[cfg(unix)]
     {
-        std::os::unix::fs::symlink(&pdf, &link).unwrap();
+        std::os::unix::fs::symlink(&plain, &link).unwrap();
         let r = s.execute("document.overwriteLosses", &json!({"path": link})).unwrap();
-        assert!(r["loses"] == true && r["openedFrom"] == json!(pdf), "through a link: {r}");
+        assert!(r["loses"] == true && r["openedFrom"] == json!(plain), "through a link: {r}");
     }
     std::fs::remove_dir_all(d).ok();
 }

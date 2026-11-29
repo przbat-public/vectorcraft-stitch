@@ -468,6 +468,11 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
                     Err(e) => without_pdf_part(bytes, opts, &e).inspect(|_| editing_data = true).ok_or(e),
                 }
             })?;
+            // VectorCraft Stitch: the VectorCraft document restored whole takes neither the box nor the
+            // layers asked for, so nothing of them is left out.
+            if read.2 {
+                left_out.retain(|n| ![super::pdfimport::OUTSIDE_THE_BOX_NOTE, super::pdfimport::LAYERS_LEFT_OUT_NOTE].contains(n));
+            }
             // The File Info of a file read from its pages or its editing copy.
             if !read.2 {
                 file_info = opened.as_ref().ok().map(|o| o.file_info());

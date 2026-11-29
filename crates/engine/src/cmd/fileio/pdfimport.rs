@@ -136,7 +136,8 @@ impl LoadOptions {
     /// refused, as over any file whose opening left something out. The pages only when the range
     /// leaves one out (`every_page` false), the password protection only when the file is
     /// `encrypted` (else the password protected nothing), and the VectorCraft document the file
-    /// `carries` whenever pages are given, even every one, since it is read only when none are.
+    /// `carries` whenever pages are given, even every one, since it is read only when none are (when
+    /// it is read, the box and the layers asked for apply to nothing: `load_with` drops their notes).
     pub fn left_out(&self, every_page: bool, encrypted: bool, carries: bool) -> Vec<&'static str> {
         let parts = [
             (!every_page, PAGES_NOT_OPENED_NOTE),

@@ -301,8 +301,9 @@ and to have Command-Period cancel dialogs on a Mac (FORK.md's Decisions register
 A PDF, `.ai` or `.ait` opened in part (a page range, another box, with its password, without its
 layers or the VectorCraft document it carries) and a `.ai` or `.ait` another app wrote count as
 losses too: opening records, with the other losses, what it left out (the pages not opened, when the
-range leaves one out; what lies outside the box; its password protection, when the file is
-encrypted; its layers and the art in those that were off; the VectorCraft document it carries; or
+range leaves one out; what lies outside the box and its layers and the art in those that were off,
+unless it is read from the VectorCraft document it carries, which takes neither; its password
+protection, when the file is encrypted; the VectorCraft document it carries; or
 what the app that wrote it keeps in it for itself, unless the note that its editor's private data
 wasn't read says so already), and the question lists them under "Opening it left out:". A range
 naming every page leaves no page out, but a file that carries its VectorCraft document is read

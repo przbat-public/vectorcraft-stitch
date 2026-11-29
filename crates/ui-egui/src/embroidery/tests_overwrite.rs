@@ -282,6 +282,29 @@ fn replace_anyway_after_a_save_panel_shows_svg_options_and_asks_once() {
     assert!(text.contains("10.1") && !text.contains("10.12"), "one decimal: {text}");
 }
 
+/// An agent can't make its own path the person's pick: `ui.dialog.set` refuses the mark of a path
+/// picked in a save panel on Save PDF, whole (nothing is set), and the opened file's path the agent
+/// then sets is its own, refused in the engine's words, not asked of the person.
+#[test]
+fn an_agent_cant_make_its_path_the_persons_pick() {
+    let d = dir("pick-mark");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.export.pdf", "params": {}}));
+    assert_eq!((r["ok"].clone(), kind(&app)), (json!(true), Some(SAVE_PDF_DIALOG)), "Save PDF opens: {r}");
+    let marked = json!({"fields": [{"field": "path", "value": path}, {"field": super::replace_opened::PICKED, "value": path}]});
+    let set = request(&mut app, &tx, "ui.dialog.set", marked);
+    request(&mut app, &tx, "ui.dialog.set", json!({"field": "path", "value": path}));
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    let refused = r["error"].as_str().is_some_and(|e| e.contains("acknowledgeLoss"));
+    assert_eq!(
+        (set["ok"].clone(), refused, read(&path) == AS_OPENED),
+        (json!(false), true, true),
+        "the mark refused, the path the agent's: {set} {r}"
+    );
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The exporter plug-in the parameters' test installs (plug-ins are the whole process's: it removes
 /// it again), and its file's extension.
 const TEST_EXPORTER: &str = "test.overwrite.parameters";

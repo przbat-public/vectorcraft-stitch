@@ -491,6 +491,12 @@ pub fn accepts_field(d: &Dialog, field: &str) -> bool {
     if d.kind == crate::embroidery::replace_opened::KIND {
         return false;
     }
+    // VectorCraft Stitch: nor is the mark that a dialog's path is the one the person picked in a save
+    // panel (`replace_opened::PICKED`): set by an agent, its own path would be asked of the person as
+    // theirs, where the project owner chose that a path an agent gives is refused.
+    if field == crate::embroidery::replace_opened::PICKED {
+        return false;
+    }
     let spec = spec(&d.kind);
     d.fields.contains_key(field)
         || field.starts_with("__")

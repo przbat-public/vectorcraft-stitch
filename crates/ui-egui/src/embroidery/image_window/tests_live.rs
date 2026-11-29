@@ -569,11 +569,10 @@ fn the_question_answers_neither_a_double_click_nor_a_held_key() {
 fn the_question_waits_half_a_second() {
     let (mut app, ctx, mut time, _) = edited_live_object_open();
     press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
-    let shown = time;
-    while time < shown + 0.4 {
-        time += 0.05;
-        frame(&mut app, &ctx, time, vec![]);
-    }
+    // The clock counted from the question itself, which shows in the click's frame.
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    time = shown + BEFORE_HALF_SECOND;
+    frame(&mut app, &ctx, time, vec![]);
     assert!(asking(&app) && !armed(&app), "not armed at 0.4 s");
     time = shown + crate::embroidery::ANSWER_WAIT_SECS + 0.05;
     frame(&mut app, &ctx, time, vec![]);
@@ -641,6 +640,34 @@ fn the_question_asks_for_a_frame_when_its_wait_ends() {
     frame(&mut app, &ctx, click, vec![Event::PointerMoved(at), button(true)]);
     frame(&mut app, &ctx, click + FRAME, vec![button(false)]);
     assert!(!asking(&app), "answered on the first click");
+}
+
+/// A moment before the questions' half-second wait is over, seconds.
+const BEFORE_HALF_SECOND: f64 = 0.4;
+
+/// A click on Replace 0.4 s after the question shows, counted from the question itself, replaces
+/// nothing; one after the half second converts.
+#[test]
+fn a_click_on_replace_before_the_half_second_replaces_nothing() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    let steps = undo_steps(&app);
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    let at = centre_of(&mut app, &ctx, &mut time, REPLACE, Role::Button);
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    time = shown + BEFORE_HALF_SECOND;
+    frame(&mut app, &ctx, time, vec![Event::PointerMoved(at), button(true)]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(false)]);
+    let early = (asking(&app), undo_steps(&app) == steps);
+    time = shown + crate::embroidery::ANSWER_WAIT_SECS + AFTER_THE_WAIT;
+    frame(&mut app, &ctx, time, vec![]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(true)]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(false)]);
+    until(&mut app, &ctx, &mut time, |app| open_dialog(app).is_none());
+    assert_eq!((early, undo_steps(&app)), ((true, true), steps + 1), "nothing at 0.4 s, converted after the half second");
 }
 
 /// Agents keep a live object as they create: `ui.dialog.set {field: "keep", value: "live"}` (taken though the

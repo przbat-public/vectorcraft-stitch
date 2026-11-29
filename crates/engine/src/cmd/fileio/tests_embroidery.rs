@@ -1791,6 +1791,29 @@ fn a_restored_document_leaves_out_no_box_or_layers() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// A `.ait` another app wrote, opened in part, gets the pages' note beside the other app's; a `.ait`
+/// VectorCraft wrote with Save as Template opens restored, with no note.
+#[test]
+fn a_template_is_noted_as_it_was_opened() {
+    let d = std::env::temp_dir().join(format!("vc-template-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (other, own) = (at("other-app.ait"), at("own.ait"));
+    s.execute("document.export", &json!({"path": other, "format": "pdf", "preserveEditing": false})).unwrap();
+    s.execute("file.saveAsTemplate", &json!({"path": own})).unwrap();
+    let mut got = vec![];
+    for (file, mut open) in [(&other, json!({"pages": "2"})), (&own, json!({}))] {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        got.push(s.execute("document.overwriteLosses", &json!({"path": file})).unwrap()["losses"].clone());
+    }
+    assert_eq!(got, [json!([PAGES_NOT_OPENED_NOTE, OTHER_APP_AI_NOTE]), json!([])]);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Opening a PDF in part, or a `.ai` another app wrote, answers as before: the reply's warnings are
 /// those of the whole file, and the notes of what it left out go to the losses alone.
 #[test]
@@ -1944,6 +1967,10 @@ fn every_file_an_export_or_a_save_writes_is_checked_first() {
     for (cmd, opened, params) in cases {
         let mut s = front_and_back(&opened);
         let main = params["path"].as_str().unwrap().to_string();
+        // The answer for the one path asked about: the main file loses nothing, though the request's
+        // other files are refused below.
+        let one = s.execute("document.overwriteLosses", &json!({"path": main})).unwrap();
+        assert_eq!(one["loses"], json!(false), "{cmd}: {main} itself loses nothing: {one}");
         let e = match s.execute(cmd, &params) {
             Ok(r) => panic!("{cmd}: written: {r}"),
             Err(e) => e.to_string(),

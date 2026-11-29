@@ -1765,6 +1765,8 @@ const MARKED_RGB: [u8; 3] = [0x12, 0x34, 0x56];
 /// the PNG export's 72 ppi), and a pixel inside it.
 const LATE_RECT: (u32, u32, u32) = (60, 60, 20);
 const INSIDE_LATE_RECT: (u32, u32) = (70, 70);
+/// A pixel inside the rectangle drawn before the export, on the Front artboard.
+const INSIDE_FIRST_RECT: (u32, u32) = (20, 20);
 
 /// A document of two artboards, Front and Back, one rectangle of [`MARKED_FILL`], marked as opened
 /// from `poster-Front.png` in `d` (opening it left text out), written by the app's shared writer,
@@ -1810,6 +1812,9 @@ fn a_background_export_asks_about_and_writes_what_it_encoded() {
     let (px, py) = INSIDE_LATE_RECT;
     let late = written.get_pixel(px, py).0;
     assert_ne!(late[..3], MARKED_RGB, "the rectangle drawn while it ran is not in it");
+    let (fx, fy) = INSIDE_FIRST_RECT;
+    assert_eq!(written.get_pixel(fx, fy).0[..3], MARKED_RGB, "the rectangle drawn before the click is in it");
+    assert!(std::fs::metadata(path_in(&d, "poster-Back.png")).is_ok(), "the Back artboard's file written too");
     std::fs::remove_dir_all(d).ok();
 }
 
@@ -2810,6 +2815,12 @@ fn the_question_is_painted_as_designed() {
     }
     let ringed = shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.stroke.color == t.accent && r.rect.contains_rect(cancel)));
     assert!(ringed, "Cancel ringed in the accent colour");
+    assert!(text("•  hidden type").iter().all(|c| *c == t.text), "the list's row in the text colour");
+    // The fill a darker shade of the error colour, each channel the same share of it; not the accent.
+    assert_ne!(fill, t.accent, "not the accent");
+    let share = f32::from(fill.r()) / f32::from(t.error.r());
+    let kept = |c: u8, e: u8| (f32::from(c) - f32::from(e) * share).abs() <= 1.0;
+    assert!(share < 1.0 && kept(fill.g(), t.error.g()) && kept(fill.b(), t.error.b()), "a shade of the error colour: {fill:?} {:?}", t.error);
     std::fs::remove_dir_all(d).ok();
 }
 
@@ -3016,5 +3027,706 @@ fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
     // The person's OK writes.
     ok(&mut app);
     assert_ne!(read(&path), bytes);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The status bar's words when nothing was written over `name`.
+fn nothing_written(name: &str) -> String {
+    crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", name)])
+}
+
+/// A background Export As whose document has closed before the export finishes asks nothing and
+/// writes nothing, and the status bar says so.
+#[test]
+fn a_background_export_whose_document_closed_writes_nothing() {
+    let d = dir("background-document-closed");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let i = app.session.active_index().unwrap();
+    app.session.execute("file.close", &json!({"index": i})).unwrap();
+    app.sync_views();
+    crate::background::wait_all(&mut app);
+    let back = std::fs::metadata(path_in(&d, "poster-Back.png")).is_ok();
+    assert_eq!((kind(&app), read(&front) == AS_OPENED, back), (None, true, false), "nothing asked or written");
+    assert_eq!(app.ui.status, nothing_written("poster-Front.png"));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Two background exports' questions at once: the second waits, and shows once the first is
+/// answered, first in, first out.
+#[test]
+fn two_background_questions_show_one_after_the_other() {
+    let d = dir("background-two");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    for _ in 0..2 {
+        crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    }
+    crate::background::wait_all(&mut app);
+    let first = super::replace_opened::pending(&app).map(|q| q.id);
+    assert_eq!((kind(&app), app.embroidery.replace_waiting.len()), (Some(LOSS_QUESTION), 1), "one shows, one waits");
+    dialogs::cancel(&mut app);
+    frame_end(&mut app);
+    let second = super::replace_opened::pending(&app).map(|q| q.id);
+    assert!(kind(&app) == Some(LOSS_QUESTION) && second.is_some() && second != first, "the second shows: {first:?} {second:?}");
+    ok(&mut app);
+    assert!(read(&front).starts_with(PNG_SIGNATURE), "its Replace Anyway writes");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question that waited while a dialog was open, whose document closed meanwhile, is let go when
+/// its turn comes, saying that nothing was written.
+#[test]
+fn a_waiting_question_whose_document_closed_is_let_go() {
+    let d = dir("waiting-document-closed");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    app.ui.dialog = Some(Dialog::new(dialogs::office_export::KIND, json!({"ppi": OFFICE_PPI, "artboard": 0})));
+    crate::background::wait_all(&mut app);
+    let i = app.session.active_index().unwrap();
+    app.session.execute("file.close", &json!({"index": i})).unwrap();
+    app.sync_views();
+    dialogs::cancel(&mut app);
+    frame_end(&mut app);
+    assert_eq!((kind(&app), read(&front) == AS_OPENED), (None, true), "let go, nothing written");
+    assert_eq!(app.ui.status, nothing_written("poster-Front.png"));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Replace Anyway on a question asked for one document while another is active writes the
+/// question's document, which it makes active first.
+#[test]
+fn replace_anyway_writes_the_questions_own_document() {
+    let d = dir("own-document");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.svg");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let asked = app.session.active().unwrap().uid;
+    assert_eq!(app.run("file.export.svg", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+    assert_ne!(app.session.active().unwrap().uid, asked, "another document active");
+    ok(&mut app);
+    let written = String::from_utf8_lossy(&read(&path)).into_owned();
+    assert_eq!(app.session.active().unwrap().uid, asked, "the question's document active");
+    assert!(written.contains("<path") || written.contains("<rect"), "its rectangle written: {written}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A dialog with a live preview, open when a background export's question arrives, keeps its
+/// preview, and the question waits until the dialog's Cancel has rolled the preview back.
+#[test]
+fn a_background_question_waits_for_a_previewing_dialog() {
+    let d = dir("background-preview");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    app.run("effect.dialog", json!({"effect": "adjust.hueSaturation"})).unwrap();
+    crate::tests_labels::painted_text(&mut app, |app, ui| dialogs::show(app, ui.ctx()));
+    let previewing = kind(&app).map(str::to_string);
+    crate::background::wait_all(&mut app);
+    frame_end(&mut app);
+    let kept = (kind(&app).map(str::to_string) == previewing, app.session.in_interaction());
+    dialogs::cancel(&mut app);
+    let rolled_back = !app.session.in_interaction();
+    frame_end(&mut app);
+    assert_eq!((kept, rolled_back, kind(&app)), ((true, true), true, Some(LOSS_QUESTION)), "kept, rolled back, then asked");
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Closing a saved document (its tab's ×, File › Close) while its Export As runs in the background:
+/// the export's question is asked inside the close, the document closes, and the question closes
+/// with it, saying that nothing was written.
+#[test]
+fn closing_a_saved_document_closes_its_background_question() {
+    let d = dir("close-saved");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    app.session.doc_mut().unwrap().mark_saved();
+    crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    let i = app.session.active_index().unwrap();
+    app.run("file.close", json!({"index": i})).unwrap();
+    frame_end(&mut app);
+    assert_eq!((kind(&app), app.session.documents().len(), read(&front) == AS_OPENED), (None, 0, true), "closed, nothing written");
+    assert_eq!(app.ui.status, nothing_written("poster-Front.png"));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// What an agent reads of the question (`ui.inspect`'s `ui.dialog`): the words the person sees, and
+/// none of what it runs.
+#[test]
+fn an_agent_reads_the_questions_words_and_not_its_route() {
+    let d = dir("inspect-question");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let r = request(&mut app, &tx, "ui.inspect", json!({}));
+    let dialog = &r["result"]["ui"]["dialog"];
+    let fields = &dialog["fields"];
+    let q = super::replace_opened::pending(&app).unwrap();
+    assert_eq!(dialog["kind"], LOSS_QUESTION, "{r}");
+    assert_eq!((fields["message"].as_str(), fields["intro"].as_str()), (Some(q.words.message.as_str()), Some(q.words.intro.as_str())));
+    assert_eq!(fields["losses"], json!(q.words.losses));
+    assert_eq!(fields["path"], json!(path));
+    let keys: Vec<&String> = fields.as_object().map(|o| o.keys().collect()).unwrap_or_default();
+    assert!(!keys.iter().any(|k| k.contains("command") || k.contains("params")), "none of the route: {keys:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// An agent's injected Escape, or its click on Cancel, closes the question as the person's would,
+/// writing nothing, which the status bar says.
+#[test]
+fn an_agents_escape_or_cancel_closes_the_question() {
+    let d = dir("agent-cancel");
+    for how in ["Escape", "Cancel"] {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+        f.next(&mut app, vec![]);
+        // Escape closes the question at once; a click on Cancel answers once the question is armed,
+        // as the person's does.
+        let wait = f.wait();
+        f.after(&mut app, wait);
+        let nodes = f.next(&mut app, vec![]);
+        if how == "Escape" {
+            request(&mut app, &tx, "ui.key", json!({"key": "Escape"}));
+        } else {
+            let at = middle(button(&nodes, "Cancel").1);
+            request(&mut app, &tx, "ui.click", json!({"x": at.x, "y": at.y}));
+        }
+        f.delivered(&mut app);
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (None, true), "{how}: closed, nothing written");
+        assert_eq!(app.ui.status, nothing_written("opened.pdf"), "{how}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Command-Period on a background question hands over to the next one queued: it shows in the same
+/// frame, waits its own half second, and after both close the keyboard goes back to the control that
+/// had it before the first.
+#[test]
+fn command_period_on_a_background_question_hands_over_to_the_next() {
+    let d = dir("hand-over");
+    let mut app = app();
+    let front = exporting_in_the_background(&mut app, &d);
+    let mut f = Frames::new(&mut app);
+    f.ctx.set_os(egui::os::OperatingSystem::Mac);
+    let nodes = f.next(&mut app, vec![]);
+    let control = nodes.iter().find(|(_, n)| n.role() == Role::Button).map(|(id, _)| *id).expect("a button in the app");
+    f.next(&mut app, vec![focus(control)]);
+    f.next(&mut app, vec![]);
+    for _ in 0..2 {
+        crate::io::export(&mut app, Some("png"), Some(path_in(&d, "poster.png")), &json!({"useArtboards": true})).unwrap();
+    }
+    crate::background::wait_all(&mut app);
+    f.next(&mut app, vec![]);
+    let first = super::replace_opened::pending(&app).map(|q| q.id);
+    f.next(&mut app, vec![period(MAC_COMMAND)]);
+    let second = super::replace_opened::pending(&app).map(|q| q.id);
+    assert!(kind(&app) == Some(LOSS_QUESTION) && second.is_some() && second != first, "the next one at once");
+    let nodes = f.next(&mut app, vec![]);
+    let at = middle(button(&nodes, REPLACE_ANYWAY).1);
+    f.after(&mut app, BEFORE_HALF_SECOND);
+    click(&mut f, &mut app, at);
+    assert_eq!((kind(&app), read(&front) == AS_OPENED), (Some(LOSS_QUESTION), true), "it waits its own half second");
+    f.next(&mut app, vec![key(egui::Key::Escape, true)]);
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![]);
+    assert_eq!((kind(&app), focused(&f)), (None, Some(control)), "both closed, the keyboard back");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A request's `acknowledgeLoss` is dropped when the person picks the file in the save panel the
+/// request opened: Save As, Export As › SVG and Save for Web ask the person, writing nothing.
+#[test]
+fn a_requests_yes_is_dropped_on_every_panel_pick() {
+    let d = dir("yes-dropped-everywhere");
+    let routes = [
+        ("design.vectorcraft", "file.saveAs", json!({"acknowledgeLoss": true})),
+        ("design.svg", "file.export.svg", json!({"acknowledgeLoss": true})),
+        ("design.png", "file.saveForWeb", json!({"format": "png24", "acknowledgeLoss": true})),
+    ];
+    for (name, command, params) in routes {
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, name);
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let r = request(&mut app, &tx, "engine.execute", json!({"command": command, "params": params}));
+        crate::background::wait_all(&mut app);
+        assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "{command}: the person asked: {r}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// An agent that puts the opened file's path in place of the one the person picked in Export As's
+/// own panel is refused in the engine's words: the pick's mark no longer names the path.
+#[test]
+fn an_agents_path_in_place_of_the_persons_pick_is_refused() {
+    let d = dir("pick-replaced");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let other = path_in(&d, "other.pdf");
+    app.services.pick_save = Some(Box::new(move |_| Some(other.clone())));
+    request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": {"format": "pdf", "useArtboards": true}}));
+    request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Save PDF, marked with the pick");
+    request(&mut app, &tx, "ui.dialog.set", json!({"field": "path", "value": path}));
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    let refused = r["error"].as_str().is_some_and(|e| e.contains("acknowledgeLoss"));
+    assert_eq!((refused, read(&path) == AS_OPENED), (true, true), "refused, nothing written: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A Replace Anyway whose write fails leaves the dialog the question was asked over open (Save PDF,
+/// whose own OK keeps it open then), with the options it had.
+#[test]
+fn a_failed_replace_anyway_leaves_save_pdf_open_with_its_options() {
+    let d = dir("failed-replace-save-pdf");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    app.ui.dialog.as_mut().unwrap().fields.insert("compatibility".into(), json!(OLDER_PDF));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    app.services.write = Some(Box::new(|_: &str, _: &[u8]| Err("the disk is full".to_string())));
+    assert!(dialogs::confirm(&mut app).is_err(), "the write fails");
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == SAVE_PDF_DIALOG).map(options);
+    assert_eq!(open, Some(before), "Save PDF open, with its options");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A document of two artboards, Front and Back, with a rectangle, marked as opened from `opened` in
+/// `d` (opening it left text out), the file holding [`AS_OPENED`] → that file's path.
+fn front_and_back_opened_from(app: &mut VectorcraftApp, d: &Path, opened: &str) -> String {
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+    }
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let path = path_in(d, opened);
+    std::fs::write(&path, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(path.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    path
+}
+
+/// The question about a separate artboard's file comes the person's way too: Save As's panel, then
+/// the save options with "Save each artboard to a separate file", whose Cancel on the question brings
+/// them back; and Save a Copy and Save as Template with separate artboards ask as well, nothing
+/// written.
+#[test]
+fn a_separate_artboards_file_is_asked_about_on_every_save() {
+    let d = dir("separate-every-save");
+    let mut app = app();
+    let back = front_and_back_opened_from(&mut app, &d, "poster-Back.vectorcraft");
+    let poster = path_in(&d, "poster.vectorcraft");
+    let picked = poster.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+    app.run("file.saveAs", json!({})).unwrap();
+    assert_eq!(kind(&app), Some(dialogs::save_options::KIND), "the save options after the panel");
+    app.ui.dialog.as_mut().unwrap().fields.insert("separateArtboards".into(), json!(true));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "asked over the save options");
+    dialogs::cancel(&mut app);
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::save_options::KIND).map(options);
+    assert_eq!(open, Some(before), "Cancel brings the save options back");
+    dialogs::cancel(&mut app);
+    let copy = app.run("file.saveCopy", json!({"path": poster, "separateArtboards": true})).unwrap();
+    assert_eq!(copy["pending"], LOSS_QUESTION, "Save a Copy asks: {copy}");
+    dialogs::cancel(&mut app);
+    assert_eq!(read(&back), AS_OPENED);
+    // A template's file per artboard.
+    let mut app = self::app();
+    let back = front_and_back_opened_from(&mut app, &d, "poster-Back.vctemplate");
+    let r = app.run("file.saveAsTemplate", json!({"path": path_in(&d, "poster.vctemplate"), "separateArtboards": true})).unwrap();
+    assert_eq!((r["pending"].as_str(), read(&back) == AS_OPENED), (Some(LOSS_QUESTION), true), "Save as Template asks: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save Actions… keeps the question whether to replace a file for a name the app completes to the
+/// opened file: it isn't a route that asks the loss question next.
+#[test]
+fn save_actions_keeps_the_replace_question() {
+    let d = dir("save-actions-replace");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "Mine.vcactions");
+    // A set to save, named as the file.
+    let step = ("select.all".to_string(), json!({}));
+    let set = crate::panels::actions::ActionSet::new("Mine", vec![crate::panels::actions::Action::new("Select", vec![step])]);
+    app.ui.action_sets.push(set);
+    let index = app.ui.action_sets.len() - 1;
+    let typed = path_in(&d, "Mine");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let r = app.run(crate::panels::actions::SAVE_SET, json!({"set": index}));
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(crate::dialogs::confirm::REPLACE), true), "asked whether to replace it: {r:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// For a document whose path is the opened file (a PDF opened whole keeps it), Save As…'s panel
+/// suggests `{name} copy`, never that file.
+#[test]
+fn save_as_suggests_a_copy_of_a_documents_own_file() {
+    let d = dir("copy-of-own");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    app.session.doc_mut().unwrap().path = Some(path.clone());
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, None);
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert_eq!(suggested.borrow().first().map(String::as_str), Some("opened copy.pdf"));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save As… on Save a Copy's and Save as Template's question keeps the copy's and the template's
+/// way: the file picked is written, the document's path stays, and the opened file is as it was.
+#[test]
+fn save_as_on_a_copys_or_templates_question_keeps_their_way() {
+    let d = dir("copy-template-save-as");
+    for (command, name, picked) in
+        [("file.saveCopy", "opened.vectorcraft", "b.vectorcraft"), ("file.saveAsTemplate", "opened.vctemplate", "b.vctemplate")]
+    {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, name);
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let own = app.session.active().unwrap().path.clone();
+        assert_eq!(app.run(command, json!({"path": path})).unwrap()["pending"], LOSS_QUESTION, "{command}");
+        let other = path_in(&d, picked);
+        panel_answering(&mut app, Some(other.clone()));
+        super::replace_opened::choose_save_as(&mut app).unwrap();
+        crate::background::wait_all(&mut app);
+        let written = std::fs::metadata(&other).is_ok();
+        assert_eq!((written, app.session.active().unwrap().path.clone(), read(&path) == AS_OPENED), (true, own, true), "{command}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// So does the CSS Properties panel's export to a file.
+#[test]
+fn the_css_export_keeps_the_replace_question() {
+    let d = dir("css-replace");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "styles.css");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let typed = path_in(&d, "styles");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let _ = app.run("css.exportFile", json!({}));
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(crate::dialogs::confirm::REPLACE), true), "asked whether to replace it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Replace Anyway's fill as painted while the pointer is on it is the hovered shade
+/// (`destructive_fill(t, true)`), and its words stay white.
+#[test]
+fn replace_anyway_is_painted_hovered_in_its_darker_shade() {
+    let d = dir("painted-hovered");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    let on = middle(button(&nodes, REPLACE_ANYWAY).1);
+    f.next(&mut app, vec![egui::Event::PointerMoved(on)]);
+    let shapes = f.painted(&mut app);
+    let t = crate::theme::Tokens::get(&f.ctx);
+    let hovered = super::replace_opened::destructive_fill(&t, true);
+    assert!(shapes.iter().any(|s| matches!(s, egui::Shape::Rect(r) if r.fill == hovered && r.rect.contains(on))), "the hovered shade");
+    let words = shapes.iter().find_map(|s| match s {
+        egui::Shape::Text(x) if x.galley.text() == REPLACE_ANYWAY => {
+            Some(x.galley.job.sections.iter().all(|s| s.format.color == egui::Color32::WHITE))
+        }
+        _ => None,
+    });
+    assert_eq!(words, Some(true), "white words on it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A dialog that took the question's place (as a menu item opens one over it) gets the keyboard for
+/// its own first field, not the control behind it that had the keyboard before the question.
+#[test]
+fn a_dialog_in_the_questions_place_keeps_the_keyboard() {
+    let d = dir("focus-replaced");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    let nodes = f.next(&mut app, vec![]);
+    let control = nodes.iter().find(|(_, n)| n.role() == Role::Button).map(|(id, _)| *id).expect("a button in the app");
+    f.next(&mut app, vec![focus(control)]);
+    f.next(&mut app, vec![]);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![]);
+    app.ui.dialog = Some(Dialog::new("someForm", json!({"name": "x"})));
+    let mut nodes = vec![];
+    for _ in 0..3 {
+        nodes = f.next(&mut app, vec![]);
+    }
+    let form = nodes.iter().find(|(_, n)| n.role() == Role::Window && n.label() == Some("Dialog")).map(|(id, _)| *id);
+    let inside = form.map(|w| under(&nodes, w)).unwrap_or_default();
+    let field = nodes.iter().find(|(id, n)| n.role() == Role::TextInput && inside.contains(id)).map(|(id, _)| *id);
+    assert!(field.is_some() && focused(&f) == field, "the form's field has the keyboard: {:?} {field:?}", focused(&f));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A question asked again before the keyboard went back (Save As… picking the opened file again)
+/// gives it back, once closed, to the control that had it before the first question.
+#[test]
+fn a_question_asked_again_gives_the_keyboard_back_to_the_first_control() {
+    let d = dir("focus-asked-again");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    let nodes = f.next(&mut app, vec![]);
+    let control = nodes.iter().find(|(_, n)| n.role() == Role::Button).map(|(id, _)| *id).expect("a button in the app");
+    f.next(&mut app, vec![focus(control)]);
+    f.next(&mut app, vec![]);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let wait = f.wait();
+    f.after(&mut app, wait);
+    let nodes = f.next(&mut app, vec![]);
+    click(&mut f, &mut app, middle(button(&nodes, SAVE_AS).1));
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "asked again: the panel picked the opened file");
+    f.next(&mut app, vec![]);
+    f.after(&mut app, wait);
+    let nodes = f.next(&mut app, vec![]);
+    click(&mut f, &mut app, middle(button(&nodes, "Cancel").1));
+    f.next(&mut app, vec![]);
+    f.next(&mut app, vec![]);
+    assert_eq!((kind(&app), focused(&f)), (None, Some(control)), "the keyboard back where it was before the first");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The first bytes of an EPS that carries a TIFF preview, as EPS Options write it by default: the
+/// binary header that holds the preview and the PostScript (the EPS writer's `DOS_MAGIC`).
+const EPS_WITH_PREVIEW: [u8; 4] = [0xC5, 0xD0, 0xD3, 0xC6];
+/// The first bytes of a file of each format an options dialog writes, with that dialog's kind.
+const OPTIONS_DIALOGS: [(&str, &str, &[u8]); 4] = [
+    ("eps", "epsOptions", &EPS_WITH_PREVIEW),
+    ("dxf", "dxfOptions", b"  0\nSECTION"),
+    ("svg", dialogs::svg_options::KIND, b"<?xml"),
+    ("png", PNG_OPTIONS, PNG_SIGNATURE),
+];
+/// The resolution the options test gives PNG Options, pixels per inch: twice the export's 72.
+const DOUBLE_PPI: u32 = 144;
+/// The width of that PNG at [`DOUBLE_PPI`], pixels: Export As without Use Artboards writes the art's
+/// bounds, the 40-point rectangle with its 1-point stroke (41 points; 41 pixels at the export's 72).
+const DOUBLE_WIDTH: u32 = 82;
+
+/// Replace Anyway on the question asked over EPS, DXF, SVG or PNG Options (Export As's panel picking
+/// the opened file) writes with that dialog's options and closes it: the file starts as its format
+/// does, and PNG Options' resolution is the PNG's.
+#[test]
+fn replace_anyway_over_an_options_dialog_writes_with_its_options() {
+    let d = dir("options-replace");
+    for (ext, options_kind, magic) in OPTIONS_DIALOGS {
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, &format!("opened.{ext}"));
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        app.run("file.exportAs", json!({"format": ext})).unwrap();
+        dialogs::confirm(&mut app).unwrap();
+        assert_eq!(kind(&app), Some(options_kind), "{ext}: its options after the panel");
+        if ext == "png" {
+            app.ui.dialog.as_mut().unwrap().fields.insert("ppi".into(), json!(DOUBLE_PPI));
+        }
+        assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "{ext}: asked");
+        ok(&mut app);
+        crate::background::wait_all(&mut app);
+        let written = read(&path);
+        assert!(written.starts_with(magic), "{ext}: written as {ext}");
+        if ext == "png" {
+            let width = image::load_from_memory(&written).map(|i| i.width()).unwrap_or_default();
+            assert_eq!(width, DOUBLE_WIDTH, "PNG Options' resolution used");
+        }
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// With Background Export on, EPS Options' OK over the opened file asks before any job starts; Cancel
+/// brings EPS Options back, and Replace Anyway's export runs in the background, closing the dialog,
+/// and writes once it is done. To another file, the OK closes the dialog and one job runs.
+#[test]
+fn an_options_dialog_writes_in_the_background_too() {
+    let d = dir("options-background");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.eps");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    app.services.write_shared = Some(std::sync::Arc::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string())));
+    app.run("ui.epsOptionsDialog", json!({})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "asked before any job");
+    dialogs::cancel(&mut app);
+    assert_eq!(kind(&app), Some("epsOptions"), "EPS Options back");
+    dialogs::confirm(&mut app).unwrap();
+    let r = dialogs::confirm(&mut app).unwrap();
+    assert_eq!((r["background"].as_bool(), kind(&app)), (Some(true), None), "in the background, the dialog closed: {r}");
+    crate::background::wait_all(&mut app);
+    assert!(read(&path).starts_with(&EPS_WITH_PREVIEW), "written once done");
+    // To another file: the OK closes the dialog, and one job runs.
+    let other = path_in(&d, "other.eps");
+    panel_answering(&mut app, Some(other.clone()));
+    app.run("ui.epsOptionsDialog", json!({})).unwrap();
+    let r = dialogs::confirm(&mut app).unwrap();
+    assert_eq!((r["background"].as_bool(), kind(&app)), (Some(true), None), "{r}");
+    crate::background::wait_all(&mut app);
+    assert!(read(&other).starts_with(&EPS_WITH_PREVIEW));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save As's own panel, given a name the app completes to the opened file, asks one question, the
+/// loss's: none about replacing a file first.
+#[test]
+fn save_as_picking_a_name_completed_to_the_opened_file_asks_one_question() {
+    let d = dir("save-as-completed");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "design.vectorcraft");
+    let typed = path_in(&d, "design");
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let _ = app.run("file.saveAs", json!({}));
+    assert_eq!((kind(&app), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "the loss's question, nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// An agent's Export As whose file per artboard is the opened one answers at once that it runs in the
+/// background, and the question shows once the export is done; `app.export {wait: true}` answers with
+/// its question pending.
+#[test]
+fn an_agents_background_export_answers_then_asks() {
+    let d = dir("background-reply");
+    let (mut app, tx) = controlled();
+    let front = exporting_in_the_background(&mut app, &d);
+    let params = json!({"path": path_in(&d, "poster.png"), "format": "png", "useArtboards": true});
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": params}));
+    assert_eq!((r["result"]["background"].as_bool(), kind(&app)), (Some(true), None), "in the background: {r}");
+    crate::background::wait_all(&mut app);
+    assert_eq!(kind(&app), Some(LOSS_QUESTION), "asked once done");
+    let mut waited = params.clone();
+    waited["wait"] = json!(true);
+    let r = request(&mut app, &tx, "app.export", waited);
+    assert_eq!(r["result"]["pending"], LOSS_QUESTION, "pending: {r}");
+    assert_eq!(read(&front), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Over the control channel, the Print dialog's OK, whose save panel the person answered with the
+/// opened file, asks the person; an agent's OK on the question is refused.
+#[test]
+fn the_print_dialogs_ok_over_the_control_channel_asks_the_person() {
+    let d = dir("print-ok");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    app.run("file.print", json!({})).unwrap();
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["ok"] == true && r["result"]["pending"] == LOSS_QUESTION, "the person asked: {r}");
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert!(r["error"].as_str().is_some_and(|e| e.contains(ONLY_THE_PERSON)), "the agent's answer refused: {r}");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Export As's own save panel answering later (shown off the window's thread) marks Save PDF with the
+/// person's pick again, so that its OK, an agent's, asks the person about the opened file.
+#[test]
+fn a_late_export_as_panel_answer_marks_save_pdf_with_the_pick() {
+    let d = dir("late-export-as");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let (shown, panels) = std::sync::mpsc::channel::<Sender<Vec<String>>>();
+    app.services.start_pick = Some(Box::new(move |_| {
+        let (answer, picked) = std::sync::mpsc::channel();
+        shown.send(answer).ok()?;
+        Some(picked)
+    }));
+    request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": {"format": "pdf", "useArtboards": true}}));
+    request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    panels.try_recv().expect("the panel shown").send(vec![path.clone()]).unwrap();
+    crate::picks::poll(&mut app, &egui::Context::default());
+    let marked = app.ui.dialog.as_ref().filter(|d| d.kind == SAVE_PDF_DIALOG).map(|d| d.str(super::replace_opened::PICKED));
+    assert_eq!(marked.as_deref(), Some(path.as_str()), "Save PDF marked with the pick");
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    assert_eq!((r["result"]["pending"].as_str(), read(&path) == AS_OPENED), (Some(LOSS_QUESTION), true), "the person asked: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// On a Mac, Command-Period cancels an ordinary dialog as Escape does, its live preview rolled back;
+/// on Windows or Linux, where a browser reports the Windows key as Command, it does nothing.
+#[test]
+fn command_period_cancels_a_previewing_dialog_on_a_mac_only() {
+    for (os, cancels) in
+        [(egui::os::OperatingSystem::Mac, true), (egui::os::OperatingSystem::Windows, false), (egui::os::OperatingSystem::Nix, false)]
+    {
+        let mut app = app();
+        app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let mut f = Frames::new(&mut app);
+        f.ctx.set_os(os);
+        app.run("effect.dialog", json!({"effect": "adjust.hueSaturation"})).unwrap();
+        f.next(&mut app, vec![]);
+        f.next(&mut app, vec![]);
+        assert!(app.session.in_interaction(), "{os:?}: the preview runs");
+        f.next(&mut app, vec![period(MAC_COMMAND)]);
+        assert_eq!((app.ui.dialog.is_none(), !app.session.in_interaction()), (cancels, cancels), "{os:?}");
+    }
+}
+
+/// Save as Template over a `.ait` another app wrote (a PDF without the VectorCraft document), opened
+/// in the app and picked again in the save panel, asks the person, its bytes as they were.
+#[test]
+fn save_as_template_over_another_apps_ait_asks() {
+    let d = dir("other-app-ait");
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let ait = path_in(&d, "other-app.ait");
+    s.execute("document.export", &json!({"path": ait, "format": "pdf", "preserveEditing": false})).unwrap();
+    let bytes = read(&ait);
+    let mut app = app();
+    crate::io::open_path(&mut app, &ait).unwrap();
+    let picked = ait.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(picked.clone())));
+    let r = app.run("file.saveAsTemplate", json!({}));
+    assert_eq!((kind(&app), read(&ait) == bytes), (Some(LOSS_QUESTION), true), "the person asked: {r:?}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A saved step carrying the yes is refused however the action plays: step by step, and after a
+/// stop and Continue; nothing is written. (Batch… plays the same included steps: round 3's
+/// `a_saved_steps_yes_is_never_played` checks what it is given.)
+#[test]
+fn a_saved_steps_yes_is_refused_at_every_speed() {
+    use crate::panels::actions::{Action, ActionSet, CONTINUE_PLAYBACK, PLAY_ACTION, PLAYBACK_OPTIONS, playback_drawn, tick_playback};
+    let d = dir("saved-yes-speeds");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.txt");
+    app.run("text.create", json!({"x": 10, "y": 30, "text": "Hello"})).unwrap();
+    let export = ("document.export".to_string(), json!({"path": path, "format": "txt", "acknowledgeLoss": true}));
+    let stop = ("action.stop".to_string(), json!({"allowContinue": true, "message": "Go on?"}));
+    let actions = vec![Action::new("Export", vec![export.clone()]), Action::new("Stop then export", vec![stop, export])];
+    app.ui.action_sets.push(ActionSet::new("Kept", actions));
+    // Step by step: each step runs once the frame before it is drawn.
+    app.run(PLAYBACK_OPTIONS, json!({"speed": "step"})).unwrap();
+    let _ = app.run(PLAY_ACTION, json!({"action": "Export"}));
+    for _ in 0..5 {
+        playback_drawn(&mut app);
+        tick_playback(&mut app, 0.0);
+    }
+    let step_by_step = read(&path) == AS_OPENED;
+    // After a stop, Continue.
+    app.run(PLAYBACK_OPTIONS, json!({"speed": "accelerated"})).unwrap();
+    let _ = app.run(PLAY_ACTION, json!({"action": "Stop then export"}));
+    let _ = app.run(CONTINUE_PLAYBACK, json!({}));
+    for _ in 0..5 {
+        playback_drawn(&mut app);
+        tick_playback(&mut app, 0.0);
+    }
+    assert_eq!((step_by_step, read(&path) == AS_OPENED), (true, true), "nothing written step by step, nor after Continue");
     std::fs::remove_dir_all(d).ok();
 }

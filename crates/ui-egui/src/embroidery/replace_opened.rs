@@ -127,6 +127,9 @@ pub(crate) struct Pending {
     /// The dialog it was asked over, as it was: the one whose OK ran its route ([`ask`]), which Cancel
     /// shows again and the route runs again under; none for a question that waited for another.
     under: Option<Value>,
+    /// That dialog closes after any write, a failed one too, its alert shown at once
+    /// ([`writing_from`]): a failed write of its route ends as that dialog's own OK does.
+    under_closes: bool,
     /// The folders the request that asked it may read and write, an agent's when an agent's request
     /// asked it: the person's answer writes inside them, as everything an agent starts does
     /// (upstream's promise, `VectorcraftApp::with_automation_roots`). The person's own questions
@@ -172,7 +175,9 @@ pub(crate) fn writing_from(
     d: &Dialog,
     write: impl FnOnce(&mut VectorcraftApp) -> Result<Value, String>,
 ) -> Result<Value, String> {
+    let was = app.embroidery.writing_from.replace(d.kind.clone());
     let r = write(app);
+    app.embroidery.writing_from = was;
     if app.ui.dialog.as_ref().is_some_and(|o| o.kind == d.kind) {
         app.ui.dialog = None;
         crate::dialogs::confirm::show_waiting(app);
@@ -230,8 +235,10 @@ pub(crate) fn ask(app: &mut VectorcraftApp, words: Words, path: &str, route: Rou
     let Some(doc) = app.session.active().map(|st| st.uid) else { return };
     let running = app.embroidery.running_ok.as_deref();
     let own = app.ui.dialog.as_ref().is_some_and(|d| d.kind != KIND && running == Some(d.kind.as_str()));
+    let closes = own && app.ui.dialog.as_ref().is_some_and(|d| app.embroidery.writing_from.as_deref() == Some(d.kind.as_str()));
     let under = if own { app.ui.dialog.take().and_then(|d| serde_json::to_value(d).ok()) } else { None };
-    let q = new_pending(app, doc, words, path, route, None, under);
+    let mut q = new_pending(app, doc, words, path, route, None, under);
+    q.under_closes = closes;
     show_or_wait(app, q);
 }
 
@@ -259,7 +266,21 @@ fn new_pending(
     app.embroidery.questions_asked = app.embroidery.questions_asked.wrapping_add(1);
     let id = app.embroidery.questions_asked;
     let scope = vectorcraft_engine::file_access::ScopeHandle::capture();
-    Pending { id, doc, path: path.to_string(), route, words, shown: None, armed: false, focused: false, save_as: false, encoded, under, scope }
+    Pending {
+        id,
+        doc,
+        path: path.to_string(),
+        route,
+        words,
+        shown: None,
+        armed: false,
+        focused: false,
+        save_as: false,
+        encoded,
+        under,
+        under_closes: false,
+        scope,
+    }
 }
 
 /// Show question `q` now, or keep it waiting its turn while another question shows or waits, a
@@ -712,23 +733,26 @@ fn answer(app: &mut VectorcraftApp, q: Pending) -> DialogResult {
     let under = dialog_under(&q);
     let Route { command, params, options, .. } = q.route;
     if options {
-        return rerun(app, under, |app| crate::io::options_with_yes(app, &command, &params));
+        return rerun(app, under, q.under_closes, |app| crate::io::options_with_yes(app, &command, &params));
     }
-    rerun(app, under, |app| app.run(&command, params))
+    rerun(app, under, q.under_closes, |app| app.run(&command, params))
 }
 
 /// Run the route again with `under`, the dialog the question was asked over, shown again first, so
-/// that it isn't lost: a question asked again takes it under it ([`confirming`]), a write that fails
-/// leaves it open, and one that succeeds closes it if it is still the open dialog, as its own OK does.
-fn rerun(app: &mut VectorcraftApp, under: Option<Dialog>, run: impl FnOnce(&mut VectorcraftApp) -> DialogResult) -> DialogResult {
+/// that it isn't lost: a question asked again takes it under it ([`confirming`]), and the write ends
+/// as that dialog's own OK does: one that succeeds closes it if it is still the open dialog; one that
+/// fails leaves it open, unless it `closes` after any write ([`writing_from`]), when it closes too and
+/// the write's alert shows at once.
+fn rerun(app: &mut VectorcraftApp, under: Option<Dialog>, closes: bool, run: impl FnOnce(&mut VectorcraftApp) -> DialogResult) -> DialogResult {
     let kind = under.as_ref().map(|d| d.kind.clone());
     app.ui.dialog = under;
     let r = confirming(app, kind.as_deref(), run);
-    if r.is_ok()
+    if (r.is_ok() || closes)
         && let Some(kind) = kind
         && app.ui.dialog.as_ref().is_some_and(|d| d.kind == kind)
     {
         app.ui.dialog = None;
+        crate::dialogs::confirm::show_waiting(app);
     }
     r
 }
@@ -843,14 +867,14 @@ fn write_elsewhere(app: &mut VectorcraftApp, q: Pending, path: String) -> Dialog
     if let Some(files) = q.encoded {
         return write_encoded_as(app, q.doc, q.route, files, &path);
     }
-    let under = dialog_under(&q);
+    let (under, q_closes) = (dialog_under(&q), q.under_closes);
     let Route { command, mut params, ext, .. } = q.route;
     if let Some(o) = params.as_object_mut() {
         o.remove("acknowledgeLoss");
         o.insert("path".into(), json!(path));
     }
     // The name was picked in a panel: the route takes it so.
-    rerun(app, under, move |app| {
+    rerun(app, under, q_closes, move |app| {
         picked_while(app, Some(path), |app| match command.as_str() {
             "file.save" => app.run("file.saveAs", params),
             "document.export" => crate::io::save_command_output(app, "document.export", &ext, params),

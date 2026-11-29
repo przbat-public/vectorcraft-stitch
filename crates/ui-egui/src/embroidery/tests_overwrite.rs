@@ -1443,6 +1443,25 @@ fn the_keyboard_comes_back_after_a_question_over_the_question() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// A failed write after Replace Anyway on the question asked over an options dialog that writes while
+/// open (EPS Options) ends as that dialog's own failed OK does: the dialog closes and its alert shows
+/// at once, not behind it.
+#[test]
+fn a_failed_replace_anyway_over_an_options_dialog_shows_its_alert() {
+    let d = dir("failed-rerun");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.eps");
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 20, "height": 20})).unwrap();
+    app.run("ui.epsOptionsDialog", json!({})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "asked over EPS Options");
+    app.services.write = Some(Box::new(|_: &str, _: &[u8]| Err("the disk is full".to_string())));
+    let _ = dialogs::confirm(&mut app);
+    let alert = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::confirm::MESSAGE).map(|d| d.str("message"));
+    assert_eq!(alert.as_deref(), Some("Can't export “opened.eps”."), "the alert at once: {:?}", kind(&app));
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

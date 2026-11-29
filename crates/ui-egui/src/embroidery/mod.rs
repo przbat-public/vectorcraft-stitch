@@ -135,6 +135,9 @@ pub struct Embroidery {
     /// Replace Anyway opened after a save panel's pick: that dialog's kind, and the path its OK
     /// writes with the yes ([`replace_opened::with_carried_yes`]).
     pub(crate) carried_yes: Option<(String, String)>,
+    /// The kind of an options dialog whose OK writes now while it is open, and which closes after any
+    /// write ([`replace_opened::writing_from`]): a question the write asks remembers that it does.
+    pub(crate) writing_from: Option<String>,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top

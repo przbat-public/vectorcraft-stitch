@@ -164,11 +164,17 @@ pub(crate) fn target_path(app: &mut VectorcraftApp, path: Option<String>, ext: &
 }
 
 /// VectorCraft Stitch: the save panel of the question's Save As…, for a file of extension `ext`,
-/// suggesting the active document's name as Save a Copy does (`{stem} copy.{ext}`), in its folder,
-/// which is never the file it asked about.
-pub(crate) fn copy_name_pick(app: &VectorcraftApp, ext: &str) -> FilePick {
+/// suggesting the active document's name as Save a Copy does (`{stem} copy.{ext}`), in its folder;
+/// when that is `asked`, the file the question asked about, `{stem} copy 2.{ext}`, as copies are
+/// numbered, so that it is never that file.
+pub(crate) fn copy_name_pick(app: &VectorcraftApp, ext: &str, asked: &str) -> FilePick {
     let (name, folder) = suggested(app, ext);
-    FilePick { name: format!("{} copy.{ext}", fileio::file_stem(&name)), folder, filters: file_types(ext) }
+    let stem = fileio::file_stem(&name);
+    let in_folder =
+        |file: &str| folder.as_deref().map_or_else(|| file.to_string(), |f| std::path::Path::new(f).join(file).to_string_lossy().into_owned());
+    let copy = format!("{stem} copy.{ext}");
+    let name = if in_folder(&copy) == asked { format!("{stem} copy 2.{ext}") } else { copy };
+    FilePick { name, folder, filters: file_types(ext) }
 }
 
 /// VectorCraft Stitch: a path picked in save panel `pick` ([`copy_name_pick`]), with its file's

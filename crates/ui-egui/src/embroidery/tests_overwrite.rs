@@ -1505,6 +1505,22 @@ fn save_as_on_an_svgz_question_offers_an_svgz() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// Save As…'s suggestion is never the file asked about: a document opened from `design copy.pdf`
+/// and saved as `design.vectorcraft` since, asked about writing over `design copy.pdf`, is offered
+/// `design copy 2.pdf`.
+#[test]
+fn save_as_never_suggests_the_file_asked_about() {
+    let d = dir("copy-name");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "design copy.pdf");
+    app.session.doc_mut().unwrap().path = Some(path_in(&d, "design.vectorcraft"));
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    let suggested = panel_answering(&mut app, None);
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert_eq!(suggested.borrow().first().map(String::as_str), Some("design copy 2.pdf"));
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

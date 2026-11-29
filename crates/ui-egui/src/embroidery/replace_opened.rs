@@ -827,7 +827,7 @@ fn save_elsewhere(app: &mut VectorcraftApp, mut q: Pending) -> DialogResult {
     q.armed = false;
     // Shown again, Cancel is given the keyboard again.
     q.focused = false;
-    let pick = crate::io::copy_name_pick(app, &q.route.ext);
+    let pick = crate::io::copy_name_pick(app, &q.route.ext, &q.path);
     let (id, again) = (q.id, pick.clone());
     let later = crate::picks::Entry::Call(std::rc::Rc::new(move |app: &mut VectorcraftApp| answered_later(app, id, &again)));
     match crate::picks::as_own_entry(app, later, |app| picking(app, |app| crate::io::pick_named(app, &pick))) {

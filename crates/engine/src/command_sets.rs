@@ -65,21 +65,21 @@ const REPLAY_ONLY: [(&str, &str); 26] = [
 const ANSWERS: [&str; 1] = ["acknowledgeLoss"];
 
 /// VectorCraft Stitch: `p`, the params of command `id`, without the [`ANSWERS`]; a `command.batch`'s
-/// or an `action.batch`'s steps' too (batches don't nest: one level of steps). An action records
-/// its steps through it, and the interface plays saved steps through it.
+/// or an `action.batch`'s steps' too, and the steps of an `action.batch` a `command.batch` holds
+/// (batches don't nest further: a `command.batch` refuses another). An action records its steps
+/// through it, and the interface plays saved steps through it.
 pub fn strip_answers(id: &str, p: &mut Value) {
-    let strip = |p: &mut Value| {
-        if let Value::Object(m) = p {
-            m.retain(|k, _| !ANSWERS.contains(&k.as_str()));
-        }
-    };
-    strip(p);
+    if let Value::Object(m) = p {
+        m.retain(|k, _| !ANSWERS.contains(&k.as_str()));
+    }
     if matches!(id, "command.batch" | "action.batch")
         && let Some(Value::Array(steps)) = p.get_mut("commands")
     {
         for step in steps {
+            let inner = step.get("command").and_then(Value::as_str).filter(|_| id == "command.batch").unwrap_or_default().to_string();
             if let Some(p) = step.get_mut("params") {
-                strip(p);
+                // One level more only: an action.batch inside a command.batch.
+                strip_answers(if inner == "action.batch" { "action.batch" } else { "" }, p);
             }
         }
     }

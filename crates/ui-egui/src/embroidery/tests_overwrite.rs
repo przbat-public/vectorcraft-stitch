@@ -225,6 +225,45 @@ fn export_selection_over_the_opened_file_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// A legacy `.ai` save, Version 7 chosen in the save options after Save As's panel, writes a file per
+/// artboard: the one that is the opened file (`poster-Back.ai`) is asked about before anything is
+/// written, over the save options, which Cancel brings back; Replace Anyway writes both artboards'
+/// files.
+#[test]
+fn a_legacy_ai_saves_file_per_artboard_is_asked_about() {
+    let d = dir("legacy-ai");
+    let mut app = app();
+    app.run("file.new", json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        app.run("artboard.rename", json!({"index": index, "name": name})).unwrap();
+    }
+    app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let back = path_in(&d, "poster-Back.ai");
+    std::fs::write(&back, AS_OPENED).unwrap();
+    let st = app.session.doc_mut().unwrap();
+    st.imported_from = Some(back.clone());
+    st.import_losses = vec![HIDDEN_TYPE.into()];
+    let poster = path_in(&d, "poster.ai");
+    app.services.pick_save = Some(Box::new(move |_| Some(poster.clone())));
+    app.run("file.saveAs", json!({})).unwrap();
+    assert_eq!(kind(&app), Some(dialogs::save_options::KIND), "the save options after the panel");
+    app.ui.dialog.as_mut().unwrap().fields.insert("aiVersion".into(), json!("7"));
+    let before = options(app.ui.dialog.as_ref().unwrap());
+    let r = dialogs::confirm(&mut app);
+    let asked = super::replace_opened::pending(&app).map(|q| q.path.clone());
+    assert_eq!(asked.as_deref(), Some(back.as_str()), "asked about the Back artboard's file: {r:?}");
+    assert_eq!(read(&back), AS_OPENED, "nothing written");
+    dialogs::cancel(&mut app);
+    let open = app.ui.dialog.as_ref().filter(|d| d.kind == dialogs::save_options::KIND).map(options);
+    assert_eq!(open, Some(before), "Cancel brings back the save options");
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION, "asked again");
+    ok(&mut app);
+    crate::background::wait_all(&mut app);
+    assert_ne!(read(&back), AS_OPENED, "Replace Anyway writes it");
+    assert!(std::fs::metadata(path_in(&d, "poster-Front.ai")).is_ok(), "and the Front artboard's");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// Save As… on the question Export Selection asked, its format taken from the opened PES picked in
 /// its save panel, offers and writes that format: its panel suggests a `.pes` copy, and the copy is a
 /// PES; no `.png` is written.

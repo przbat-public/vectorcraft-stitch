@@ -930,15 +930,21 @@ impl SaveJob {
     }
 
     /// VectorCraft Stitch: the files [`SaveJob::write`] writes beside its own path, named before
-    /// anything is encoded: one per separate artboard, `{stem}-{artboard}.{ext}` beside it, as
+    /// anything is encoded: one per separate artboard, or a legacy `.ai` save's file per artboard
+    /// when it writes several (and not its path then), `{stem}-{artboard}.{ext}` beside it, as
     /// `Encoded::named` names them, so that the interface can ask about them before the first write.
     pub fn other_paths(&self) -> Vec<String> {
-        let Some(path) = self.plan.path.as_deref().filter(|_| !self.boards.is_empty()) else { return vec![] };
+        let (cmd, f) = (self.plan.mode.command(), self.plan.format);
+        // A bad version or range is the encoder's to report when the job writes: no files named here.
+        let legacy = f.id == "ai" && super::legacy_ai::wanted(cmd, f, &self.params).unwrap_or(false);
+        let boards = if legacy { super::legacy_ai::artboards(cmd, f, &self.doc, &self.params).unwrap_or_default() } else { self.boards.clone() };
+        let several = if legacy { boards.len() > 1 } else { !boards.is_empty() };
+        let Some(path) = self.plan.path.as_deref().filter(|_| several) else { return vec![] };
         let dir = &path[..path.rfind(['/', '\\']).map_or(0, |i| i + 1)];
         let file = std::path::Path::new(&path[dir.len()..]);
         let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let ext = file.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
-        super::artboard_file_names(&self.doc, &self.boards).into_iter().map(|name| format!("{dir}{stem}-{name}{ext}")).collect()
+        super::artboard_file_names(&self.doc, &boards).into_iter().map(|name| format!("{dir}{stem}-{name}{ext}")).collect()
     }
 
     /// Is the file written as it is encoded by [`SaveJob::write_streamed`]? A native file (or

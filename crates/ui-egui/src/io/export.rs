@@ -231,7 +231,7 @@ pub(crate) enum ToFile {
 /// for Export Selection without a `format`, which takes it from the picked path. Export Selection
 /// with a `format` picks a file with that format's extension in place of `ext`. Over the file the
 /// document was opened from, when writing over it loses something, the bytes wait for the question
-/// ([`ask_or_refuse_losing`]), whose OK runs the route `again` once more.
+/// ([`ask_or_refuse_losing`]), whose Replace Anyway runs the route `again` once more.
 // VectorCraft Stitch: `again`, and the question before writing over the opened file.
 pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: &str, mut params: Value) -> Result<ToFile, String> {
     let mut path = params.as_object_mut().and_then(|o| o.remove("path")).and_then(|p| p.as_str().map(str::to_string));

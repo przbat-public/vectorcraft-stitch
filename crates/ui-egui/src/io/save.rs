@@ -402,7 +402,7 @@ pub(crate) fn loss_words(losses: &[String], named: &str) -> crate::embroidery::r
     // VectorCraft Stitch: the heading leads with what is lost.
     let message = crate::i18n::fmt(crate::et!("Replacing “{name}” loses this for good"), &[("name", &name)]);
     let not_written = losses.iter().any(|n| n == vectorcraft_engine::EMBROIDERY_NOT_WRITTEN_NOTE);
-    // VectorCraft Stitch: a PDF opened in part, or a .ai another app wrote, left out what the person
+    // VectorCraft Stitch: a PDF opened in part, or a .ai or .ait another app wrote, left out what the person
     // chose to leave out or what that app keeps for itself, not only what VectorCraft can't read yet.
     let in_part = losses.iter().any(|n| fileio::OPENED_IN_PART_NOTES.contains(&n.as_str()));
     let frame = if not_written {

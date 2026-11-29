@@ -48,7 +48,7 @@ pub struct LoadOptions {
 }
 
 /// VectorCraft Stitch: the notes of what opening a PDF in part ([`LoadOptions::left_out`]), or a
-/// `.ai` another app wrote, left out, each said after "Opening it left out:" in the question before
+/// `.ai` or `.ait` another app wrote, left out, each said after "Opening it left out:" in the question before
 /// writing over the file, and quoted in the refusal.
 pub const PAGES_NOT_OPENED_NOTE: &str = "the pages not opened";
 pub const OUTSIDE_THE_BOX_NOTE: &str = "what lies outside the box it was opened to";

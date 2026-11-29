@@ -12,11 +12,15 @@
 //! file, and only the person at the keyboard can press it, never an agent; Save As… writes the
 //! route's output under a name picked in a save panel instead; Escape and Cancel close it and write
 //! nothing, which the status bar says, and show again the dialog whose OK asked it (Save PDF, Save
-//! for Office Documents, Text Export Options, Print, Save for Web), with the options it had.
+//! for Office Documents, Text Export Options, Print, Save for Web, EPS, DXF, SVG and PNG Options,
+//! the save options and an exporter plug-in's parameters), with the options it had; Export As's own
+//! dialog, which closes before its save panel, and Save As's panel, which asks as it picks, have
+//! none to show again.
 //!
 //! The keyboard stays in it: Cancel has it when it shows, Tab and Shift+Tab go round its buttons
 //! only (it is egui's modal layer), and when it closes the keyboard goes back to the control that
-//! had it ([`end_frame`]). Screen readers hear it as an alert dialog, described by the loss
+//! had it, or, when a dialog shows again in its place, to that dialog's first field
+//! ([`end_frame`]). Screen readers hear it as an alert dialog, described by the loss
 //! ([`announce`]).
 //!
 //! It is one of upstream's dialogs ([`SPEC`], a row of the dialog registry). It lives here, in the
@@ -25,7 +29,7 @@
 //! The question belongs to the person and to its document (the project owner's choice): what it asks
 //! about and runs (the file, the document, the route, its params, its words and its losses) is the
 //! app's ([`Pending`], as plug-in approval keeps its own), never in the dialog's fields, which an
-//! agent may read (`ui.dialog.get`: `message`, `detail`, `intro`, `losses`, `path`) but not set. An
+//! agent may read (`ui.inspect`'s `ui.dialog`: `message`, `detail`, `intro`, `losses`, `path`) but not set. An
 //! agent may only cancel it: its Replace Anyway and Save As… are refused while automation acts. It
 //! closes with its document, writing nothing, and answers only on it. Each question has an id of its
 //! own ([`Pending::id`]), in its dialog too: a dialog answers only the question it was shown for, and
@@ -111,7 +115,8 @@ pub(crate) struct Pending {
     pub(crate) doc: u64,
     /// The file it asks about.
     pub(crate) path: String,
-    /// The route Replace Anyway runs again.
+    /// The route Replace Anyway runs again (a background export's question writes what the export
+    /// encoded instead, under the route's path, and its Save As… under the name picked).
     pub(crate) route: Route,
     pub(crate) words: Words,
     /// When it first showed (egui's clock), and whether its buttons answer ([`armed`]).

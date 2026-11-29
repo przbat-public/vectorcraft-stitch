@@ -8483,8 +8483,10 @@ the app shows that panel off the window's thread, the agent's request is answere
 "cancelled"}`, and the person's pick is asked about when it comes). The
 question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent can only cancel
 it (`ui.dialog.cancel`); its `ui.dialog.confirm`, or a click its input made on Replace Anyway or Save As…, is refused
-and leaves it open, and `ui.dialog.set` sets none of its fields (`ui.dialog.get` reads its words). It closes with its
-document. A recorded action never keeps
+and leaves it open, and `ui.dialog.set` sets none of its fields, refused in the same words (`inspect_ui` reads its
+words). It closes with its document, and the person's answer writes inside the agent's folders. The questions show
+one at a time: a reply `{pending: "replaceOpenedFile", waiting: true}` says that the question waits behind another, an
+open dialog or a file dialog, so the open dialog isn't the question. A recorded action never keeps
 `acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file
 `ui.actionSet.load` reads or a set kept with the preferences, plays without it, so it is refused there. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
 every note of what (a refusal quotes three), for the one path given: an export's other files (one per artboard, a

@@ -89,7 +89,8 @@ pub(crate) use mesh3d::{mesh_file_names, mesh_files};
 pub use naming::{NameParts as FileNameParts, parse_date as parse_file_date, render as render_file_name};
 pub(crate) use native::preview_png;
 pub use native::with_compression_pref;
-// VectorCraft Stitch: the notes of what a PDF opened in part, or a .ai another app wrote, left out.
+// VectorCraft Stitch: the notes of what a PDF opened in part, or a .ai or .ait another app wrote,
+// left out.
 pub use pdfimport::{
     LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE, OPENED_IN_PART_NOTES, OTHER_APP_AI_NOTE, OUTSIDE_THE_BOX_NOTE, PAGES_NOT_OPENED_NOTE, PASSWORD_NOTE,
 };

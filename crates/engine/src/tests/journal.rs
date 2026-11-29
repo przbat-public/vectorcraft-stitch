@@ -1122,7 +1122,7 @@ fn a_failed_preview_is_not_journaled_at_commit() {
 
 /// VectorCraft Stitch: a yes to writing over the file the document was opened from is the person's,
 /// for that moment. An action never keeps `acknowledgeLoss`, whatever the command and in a batch's
-/// steps too, so that playing it later, over another opened file, asks again; the journal keeps
+/// steps too, so that playing it later, over another opened file, is refused; the journal keeps
 /// it, so that a replay does what was done.
 #[test]
 fn an_action_never_keeps_a_yes_to_writing_over_the_opened_file() {

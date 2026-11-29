@@ -459,7 +459,7 @@ fn save_as_on_export_selections_question_writes_the_format_picked() {
 }
 
 /// Export Selection with no format, the save panel picking the opened file: the format comes from
-/// its name, so a PES asks first and OK writes it, and a HUS is refused as a format VectorCraft
+/// its name, so a PES asks first and Replace Anyway writes it, and a HUS is refused as a format VectorCraft
 /// doesn't write, never asked about (the check comes after the command's own).
 #[test]
 fn export_selection_picking_the_opened_file_asks_or_refuses_its_format() {
@@ -489,7 +489,7 @@ fn export_selection_picking_the_opened_file_asks_or_refuses_its_format() {
 
 /// Save as PDF given the opened file's path asks first; so does the Save PDF dialog's OK (as
 /// Export As › PDF with Use Artboards and File › Save as PDF… open it), whose question stays open
-/// when the dialog closes, and OK writes the PDF; another file is written at once.
+/// when the dialog closes, and Replace Anyway writes the PDF; another file is written at once.
 #[test]
 fn save_as_pdf_over_the_opened_file_asks_first() {
     let d = dir("pdf");
@@ -515,7 +515,7 @@ fn save_as_pdf_over_the_opened_file_asks_first() {
 }
 
 /// Save for Office Documents' dialog and Print to a PDF file, given the opened HUS's path, ask
-/// first, the dialog keeping the question open when it closes; OK writes them.
+/// first, the dialog keeping the question open when it closes; Replace Anyway writes them.
 #[test]
 fn save_for_office_and_print_to_a_file_ask_first() {
     let d = dir("office-print");
@@ -545,7 +545,7 @@ fn save_for_office_and_print_to_a_file_ask_first() {
 
 /// Export As › PDF with Use Artboards and Export As › Text, the save panel picking the file the
 /// document was opened from: the dialog each opens (Save PDF, Text Export Options) asks first on
-/// OK and keeps the question open, and OK writes the file. As in upstream's own test of Save As,
+/// OK and keeps the question open, and Replace Anyway writes the file. As in upstream's own test of Save As,
 /// the document is a new one marked as if opening the file had left something out.
 #[test]
 fn export_as_pdf_with_artboards_and_text_ask_first() {
@@ -572,7 +572,7 @@ fn export_as_pdf_with_artboards_and_text_ask_first() {
 
 /// File › Print… with Print to File (its Printer list's PDF File, chosen when there is no print
 /// service), the save panel picking the file the document was opened from: after Print the question
-/// is the open dialog and the file is untouched, and OK writes the PDF and leaves no dialog.
+/// is the open dialog and the file is untouched, and Replace Anyway writes the PDF and leaves no dialog.
 #[test]
 fn print_to_a_file_from_its_dialog_asks_first() {
     let d = dir("print-dialog");
@@ -591,7 +591,7 @@ fn print_to_a_file_from_its_dialog_asks_first() {
 
 /// Save as PDF's dialog with no path, its save panel (`run_to_file`'s own) picking the file the
 /// document was opened from, as upstream's 7840dd33a tests it: the question is the open dialog and
-/// the file is untouched; OK writes the PDF.
+/// the file is untouched; Replace Anyway writes the PDF.
 #[test]
 fn save_as_pdf_picking_the_opened_file_in_its_panel_asks_first() {
     let d = dir("pdf-picked");
@@ -1117,7 +1117,7 @@ fn heading(name: &str) -> String {
 /// Save as PDF's save panel answering the opened file's name without its extension: the extension
 /// the app adds names the file the document was opened from, which the panel didn't ask about, and
 /// the one question then is the question before writing over it, whose heading leads with the loss,
-/// not the question whether to replace the file followed by it. The file is untouched until OK.
+/// not the question whether to replace the file followed by it. The file is untouched until Replace Anyway.
 #[test]
 fn a_name_completed_to_the_opened_file_asks_one_question() {
     let d = dir("one-question");
@@ -1136,7 +1136,7 @@ fn a_name_completed_to_the_opened_file_asks_one_question() {
     std::fs::remove_dir_all(d).ok();
 }
 
-/// An action recorded while the person answered OK to the question keeps no yes: Text Export over
+/// An action recorded while the person pressed Replace Anyway on the question keeps no yes: Text Export over
 /// the opened file runs `document.export` again with the path and `acknowledgeLoss`, which the
 /// journal keeps and an action leaves out, so that the step played again over that file is refused.
 #[test]
@@ -1622,7 +1622,7 @@ fn the_question_shows_every_loss() {
 }
 
 /// Save for Web given the opened file's path asks first, as does its dialog's Save… (which keeps the
-/// question open when it closes), and OK writes the image; another file is written at once.
+/// question open when it closes), and Replace Anyway writes the image; another file is written at once.
 #[test]
 fn save_for_web_over_the_opened_file_asks_first() {
     let d = dir("web");
@@ -2527,7 +2527,7 @@ fn the_person_who_picked_the_file_is_asked() {
 }
 
 /// Over the control channel, Save for Web with no path, whose save panel the person answered with
-/// the opened file, asks the person: an agent's OK on the question is refused, and the person's
+/// the opened file, asks the person: an agent's Replace Anyway on the question is refused, and the person's
 /// writes the image.
 #[test]
 fn save_for_web_whose_panel_the_person_answered_asks_the_person() {
@@ -2546,7 +2546,7 @@ fn save_for_web_whose_panel_the_person_answered_asks_the_person() {
 }
 
 /// Over the control channel, Export As and Save As given the opened file's path ask the person, as
-/// upstream's Save As does, and the agent's OK on the question is refused.
+/// upstream's Save As does, and the agent's Replace Anyway on the question is refused.
 #[test]
 fn export_as_and_save_as_over_the_control_channel_ask_the_person() {
     let d = dir("control-ask");
@@ -2970,9 +2970,9 @@ fn the_question_closes_with_its_document() {
 
 /// Over the control channel each route given the opened HUS's path is refused in the engine's own
 /// words, as `document.export` is there, and opens no question; so is the Text Export Options
-/// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file. An agent's OK on a
+/// dialog's OK, which keeps it open. `acknowledgeLoss: true` writes the file. An agent's Replace Anyway on a
 /// question the person was asked is refused and leaves it open, as is a click an agent's input
-/// made: only the person at the keyboard agrees, and their OK writes.
+/// made: only the person at the keyboard agrees, and their Replace Anyway writes.
 #[test]
 fn over_the_control_channel_writing_over_the_opened_file_is_refused() {
     let d = dir("control");

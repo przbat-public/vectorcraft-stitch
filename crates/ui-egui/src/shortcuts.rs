@@ -227,10 +227,13 @@ pub fn handle(app: &mut VectorcraftApp, ctx: &egui::Context) {
         let popup = app.ui.dialog.as_ref().is_some_and(|d| {
             egui::Popup::is_any_open(ctx) || crate::dialogs::brush_options::tips_open(d) || crate::dialogs::new_document_popup_open(d)
         });
-        // VectorCraft Stitch: on a Mac, Command-Period cancels the dialog, as Escape does.
+        // VectorCraft Stitch: on a Mac, Command-Period cancels the dialog, as Escape does; in
+        // Preferences' search field with text it clears the field first, as Escape does.
         if !popup && crate::embroidery::command_period(ctx) {
-            crate::dialogs::cancel(app);
-            app.ui.palette_open = false;
+            if !crate::prefs_dialog::clear_search_on_escape(app, ctx) {
+                crate::dialogs::cancel(app);
+                app.ui.palette_open = false;
+            }
             return;
         }
         // Escape in Preferences' search field with text clears the field first.

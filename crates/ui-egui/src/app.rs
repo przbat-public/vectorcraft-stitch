@@ -281,6 +281,8 @@ impl VectorcraftApp {
         let confined = self.synthetic_frame.then(|| self.automation_roots.clone()).flatten();
         if let Err(msg) = file_access::confine(confined.as_ref(), || vectorcraft_engine::guard::catch_panic(|| self.tick_frame(ctx))) {
             self.picks.recover();
+            // VectorCraft Stitch: and what the question before writing over the opened file set.
+            crate::embroidery::replace_opened::recover(self);
             self.session.set_replaying(false);
             self.status(format!("Internal error: {msg} (please report this bug)"));
         }
@@ -545,6 +547,8 @@ impl VectorcraftApp {
             })
         }) {
             self.picks.recover();
+            // VectorCraft Stitch: and what the question before writing over the opened file set.
+            crate::embroidery::replace_opened::recover(self);
             self.session.set_replaying(false);
             self.status(format!("Internal error: {msg} (please report this bug)"));
         }

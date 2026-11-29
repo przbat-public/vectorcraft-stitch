@@ -217,6 +217,17 @@ pub(crate) fn picking<R>(app: &mut VectorcraftApp, pick: impl FnOnce(&mut Vector
     r
 }
 
+/// After a panic the guard caught (a bug), as the file dialogs' own state is let go
+/// (`Picks::recover`): what the question's routes set while they ran (a pick it follows, a path the
+/// person picked, the dialog whose OK ran, one writing while open) is let go too.
+pub(crate) fn recover(app: &mut VectorcraftApp) {
+    let e = &mut app.embroidery;
+    e.asks_next = false;
+    e.picked_path = None;
+    e.running_ok = None;
+    e.writing_from = None;
+}
+
 /// Does the route picking a name now ask this question next ([`picking`])?
 pub(crate) fn asks_next(app: &VectorcraftApp) -> bool {
     app.embroidery.asks_next

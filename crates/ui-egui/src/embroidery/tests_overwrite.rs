@@ -1462,6 +1462,33 @@ fn a_failed_replace_anyway_over_an_options_dialog_shows_its_alert() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// A bug that panics while a save panel picks for a route that asks next, or while a route runs with
+/// the person's pick, is caught (here by the control channel's guard), and the app's recovery lets
+/// go of what the question's routes set meanwhile: a name completed to the opened file gets the
+/// question whether to replace it again, and a later agent's path is its own.
+#[test]
+fn a_caught_panic_leaves_no_pick_behind() {
+    let d = dir("panic-picks");
+    let (mut app, tx) = controlled();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let other = path_in(&d, "other.pdf");
+    app.services.pick_save = Some(Box::new(|_| panic!("a bug in the save panel")));
+    let r = request(&mut app, &tx, "engine.execute", json!({"command": "file.saveAs", "params": {}}));
+    let picking = super::replace_opened::asks_next(&app);
+    // Save PDF, marked with the person's pick in Export As's own panel; its write panics.
+    let answer = other.clone();
+    app.services.pick_save = Some(Box::new(move |_| Some(answer.clone())));
+    request(&mut app, &tx, "engine.execute", json!({"command": "file.exportAs", "params": {"format": "pdf", "useArtboards": true}}));
+    request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    app.services.write = Some(Box::new(|_: &str, _: &[u8]| panic!("a bug in the writer")));
+    let r2 = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    let picked = super::replace_opened::was_picked(&app, &other);
+    let caught = |r: &Value| r["error"].as_str().is_some_and(|e| e.contains("internal error"));
+    assert_eq!((caught(&r), caught(&r2), picking, picked), (true, true, false, false), "caught, nothing left set: {r} {r2}");
+    assert_eq!(read(&path), AS_OPENED);
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

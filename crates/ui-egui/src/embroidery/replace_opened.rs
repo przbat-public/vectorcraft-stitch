@@ -737,7 +737,8 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
         app.status(crate::picks::dialog_gone());
         return Ok(Value::Null);
     };
-    q.scope.clone().run(|| answer(app, q))
+    let scope = q.scope.clone();
+    in_its_scope(&scope, || answer(app, q))
 }
 
 /// The person's answer to question `q`, inside the folders of the request that asked it.
@@ -830,6 +831,23 @@ fn on_its_document(app: &mut VectorcraftApp, uid: u64) -> bool {
     app.session.active_index() == Some(i) || app.run("document.activate", json!({ "index": i })).is_ok()
 }
 
+/// The question whether to replace another file (`picks::ask_to_replace`), `d`, shown over the
+/// question (its Save As…'s pick, or the menu bar's Save As, named a file that exists): only the
+/// person answers it, as the question itself, so its OK is refused while automation acts (a control
+/// or MCP request, a frame of an agent's input) and it stays open (`dialogs::confirm`'s replace
+/// question, marked) → the refusal.
+pub(crate) fn refused_over_question(app: &VectorcraftApp, d: &Dialog) -> Option<String> {
+    let over = app.embroidery.replace.as_ref().is_some_and(|q| crate::dialogs::parent(d).is_some_and(|p| holds(&p, q.id)));
+    (over && app.automation_is_acting()).then(|| ONLY_THE_PERSON.to_string())
+}
+
+/// Run `f` inside the folders of the request that asked a question (`scope`, [`Pending::scope`]),
+/// unless what runs it now is itself confined (an agent's request inside its folders): the
+/// question's folders never take the place of a confined request's own.
+pub(super) fn in_its_scope<T>(scope: &vectorcraft_engine::file_access::ScopeHandle, f: impl FnOnce() -> T) -> T {
+    if vectorcraft_engine::file_access::current().is_some() { f() } else { scope.clone().run(f) }
+}
+
 /// Save As…: the route again with the same options, written under a name picked in a save panel for
 /// a file of the route's type, suggesting `{stem} copy`, never the file asked about (picked anyway,
 /// the route asks again). Save's route is Save As, and Text Export's its own (`save_command_output`),
@@ -868,9 +886,11 @@ fn answered_later(app: &mut VectorcraftApp, id: u64, pick: &crate::FilePick) {
         return;
     };
     match picking(app, |app| crate::io::pick_named(app, pick)) {
-        // Written inside the folders of the request that asked it.
+        // Written inside the folders of the request that asked it, never in place of a confined
+        // request's own.
         Ok(path) => {
-            if let Err(e) = q.scope.clone().run(|| write_elsewhere(app, q, path)) {
+            let scope = q.scope.clone();
+            if let Err(e) = in_its_scope(&scope, || write_elsewhere(app, q, path)) {
                 app.status(e);
             }
         }

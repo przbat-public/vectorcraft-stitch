@@ -1553,6 +1553,69 @@ fn a_waiting_questions_reply_says_it_waits() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The question whether to replace another file that the name Save As… picked became, over the
+/// question: an agent's OK of it is refused in the question's own words and writes nothing, the
+/// question whether to replace staying open over the question, which stays. Save As…'s panel
+/// answers in line, then later, off the window's thread.
+#[test]
+fn an_agents_ok_of_the_replace_question_over_the_question_is_refused() {
+    let mut got = vec![];
+    for late in [false, true] {
+        let d = dir(if late { "replace-agent-late" } else { "replace-agent" });
+        let (mut app, tx) = controlled();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let other = path_in(&d, "other.pdf");
+        std::fs::write(&other, AS_OPENED).unwrap();
+        app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+        let typed = path_in(&d, "other");
+        if late {
+            let answer = save_as_panel_waiting(&mut app, &path);
+            answer.send(vec![typed]).unwrap();
+            crate::picks::poll(&mut app, &egui::Context::default());
+        } else {
+            crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+            assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+            app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+            let _ = super::replace_opened::choose_save_as(&mut app);
+        }
+        assert_eq!(kind(&app), Some(crate::dialogs::confirm::REPLACE), "late {late}: asked whether to replace other.pdf");
+        let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+        crate::background::wait_all(&mut app);
+        let refused = r["error"].as_str().is_some_and(|e| e.contains(ONLY_THE_PERSON));
+        let still_asked = kind(&app) == Some(crate::dialogs::confirm::REPLACE);
+        let kept = super::replace_opened::pending(&app).is_some();
+        got.push((late, refused, still_asked, read(&other) == AS_OPENED, read(&path) == AS_OPENED, kept));
+        std::fs::remove_dir_all(d).ok();
+    }
+    assert_eq!(
+        got,
+        [(false, true, true, true, true, true), (true, true, true, true, true, true)],
+        "refused, still asked, nothing written, the question kept"
+    );
+}
+
+/// A confined agent's OK of the question whether to replace a file outside its folders, which the
+/// person's Save As… pick raised over the person's question, writes nothing there.
+#[test]
+fn a_confined_agents_ok_of_the_replace_question_writes_nothing_outside() {
+    let d = dir("replace-confined");
+    let (mut app, tx) = confined_app(&d);
+    let path = marked_as_opened(&mut app, &d.join("out"), "opened.pdf");
+    let other = path_in(&d.join("outside"), "other.pdf");
+    std::fs::write(&other, AS_OPENED).unwrap();
+    app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+    let typed = path_in(&d.join("outside"), "other");
+    crate::dialogs::open_save_pdf(&mut app, &json!({"path": path})).unwrap();
+    assert_eq!(dialogs::confirm(&mut app).unwrap()["pending"], LOSS_QUESTION);
+    app.services.pick_save = Some(Box::new(move |_| Some(typed.clone())));
+    let _ = super::replace_opened::choose_save_as(&mut app);
+    assert_eq!(kind(&app), Some(crate::dialogs::confirm::REPLACE), "asked whether to replace other.pdf");
+    let r = request(&mut app, &tx, "ui.dialog.confirm", json!({}));
+    crate::background::wait_all(&mut app);
+    assert_eq!((read(&other) == AS_OPENED, read(&path) == AS_OPENED), (true, true), "nothing written: {r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

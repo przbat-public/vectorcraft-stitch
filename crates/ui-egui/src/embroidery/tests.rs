@@ -365,3 +365,19 @@ fn replacing_an_opened_hus_asks_in_words_of_its_own() {
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "nothing is written before OK");
     std::fs::remove_dir_all(d).ok();
 }
+
+/// The question's answer runs inside the folders of the request that asked it, but never in place of
+/// a confined request's own: run while an agent's confined request acts, the person's question keeps
+/// that request's folders.
+#[test]
+fn the_questions_folders_never_replace_a_confined_requests_own() {
+    let d = std::env::temp_dir().join(format!("vc-ui-scope-kept-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let roots = vectorcraft_engine::file_access::AutomationRoots::new(&[&d], &[&d]).unwrap();
+    let persons = vectorcraft_engine::file_access::ScopeHandle::capture();
+    let kept = vectorcraft_engine::file_access::confine(roots.as_ref(), || {
+        super::replace_opened::in_its_scope(&persons, vectorcraft_engine::file_access::current)
+    });
+    assert!(kept.is_some(), "the confined request's folders stay");
+    std::fs::remove_dir_all(d).ok();
+}

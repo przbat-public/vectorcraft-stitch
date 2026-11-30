@@ -339,6 +339,7 @@ pub(super) fn choice(ui: &mut egui::Ui, d: &mut Dialog, key: &str, ids: &[&str],
 /// Write the file(s) with the chosen options.
 fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     let (format, path) = (d.str("format"), d.str("path"));
-    app.ui.dialog = None;
-    io::export(app, Some(&format), Some(path), &form::params(d))
+    // VectorCraft Stitch: written while still open, so that Cancel on a question the write asks
+    // brings it back (`writing_from`).
+    crate::embroidery::replace_opened::writing_from(app, d, |app| io::export(app, Some(&format), Some(path), &form::params(d)))
 }

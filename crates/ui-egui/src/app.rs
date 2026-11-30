@@ -281,6 +281,8 @@ impl VectorcraftApp {
         let confined = self.synthetic_frame.then(|| self.automation_roots.clone()).flatten();
         if let Err(msg) = file_access::confine(confined.as_ref(), || vectorcraft_engine::guard::catch_panic(|| self.tick_frame(ctx))) {
             self.picks.recover();
+            // VectorCraft Stitch: and what the question before writing over the opened file set.
+            crate::embroidery::replace_opened::recover(self);
             self.session.set_replaying(false);
             self.status(format!("Internal error: {msg} (please report this bug)"));
         }
@@ -383,6 +385,10 @@ impl VectorcraftApp {
             } else if self.file_sheet_open() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.status(picks::busy());
+            } else if crate::embroidery::replace_opened::quit_after_questions(self).is_some() {
+                // VectorCraft Stitch: a question before writing over an opened file shows first, as
+                // unsaved changes do; the quit goes on once it is answered.
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             } else if unsaved::any_dirty(self) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 if let Err(e) = unsaved::close_all(self, "quit") {
@@ -541,6 +547,8 @@ impl VectorcraftApp {
             })
         }) {
             self.picks.recover();
+            // VectorCraft Stitch: and what the question before writing over the opened file set.
+            crate::embroidery::replace_opened::recover(self);
             self.session.set_replaying(false);
             self.status(format!("Internal error: {msg} (please report this bug)"));
         }

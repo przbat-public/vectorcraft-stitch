@@ -75,6 +75,8 @@ mod syntax;
 
 pub use editing::{EDITING_FILE, Editing, LEGACY_EDITING_FILE, editing, editing_with};
 pub use encrypt::Encryption;
+// VectorCraft Stitch: whether a file is encrypted, for what opening it with its password leaves out.
+pub use encrypt::is_encrypted;
 pub use export::{export, export_with_report, page_areas};
 pub use file_info::{FileInfo, file_info};
 #[cfg(any(test, feature = "read-count"))]

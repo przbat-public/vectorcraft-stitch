@@ -49,6 +49,8 @@ impl VectorcraftApp {
                 Ok(outcome) => outcome,
                 Err(msg) => {
                     self.picks.recover();
+                    // VectorCraft Stitch: and what the question before writing over the opened file set.
+                    crate::embroidery::replace_opened::recover(self);
                     self.session.set_replaying(false);
                     control::err(format!("internal error: {msg} (please report this bug)"))
                 }

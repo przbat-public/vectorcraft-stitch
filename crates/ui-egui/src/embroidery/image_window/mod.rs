@@ -164,9 +164,9 @@ pub(crate) struct Question {
     pub(crate) making: Making,
     /// When it showed (the frame's clock, seconds).
     pub(crate) shown: f64,
-    /// Whether its buttons answer yet: only once the double-click time has passed with no mouse
-    /// button, Enter or Space held (what presses a button), so that neither the second click of a
-    /// double-click on Create nor a held Enter answers it.
+    /// Whether its buttons answer yet: only once half a second (`ANSWER_WAIT_SECS`) has passed
+    /// with no mouse button, Enter or Space held (what presses a button), so that neither the second
+    /// click of a double-click on Create nor a held Enter answers it.
     pub(crate) armed: bool,
     /// It has just shown: its safe answer, Don't Replace, takes the keyboard.
     pub(crate) focus: bool,
@@ -541,12 +541,13 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
         app.embroidery.image_window.live = Some(live);
     }
     // The question before replacing hand edits holds egui's one open popup, which dialogs leave
-    // Escape to: Escape, or another popup opened since (an area's inspector), answers it as its
-    // Cancel would.
+    // Escape to: Escape, Command-Period on a Mac, or another popup opened since (an area's
+    // inspector), answers it as its Cancel would.
     if let Some(live) = app.embroidery.image_window.live.as_mut()
         && live.question.is_some()
     {
-        if !egui::Popup::is_id_open(ctx, live_bar::question_id()) || ctx.input(|i| i.key_pressed(Key::Escape)) {
+        let cancelled = ctx.input(|i| i.key_pressed(Key::Escape)) || crate::embroidery::command_period(ctx);
+        if !egui::Popup::is_id_open(ctx, live_bar::question_id()) || cancelled {
             dismiss_question(ctx, live);
         } else {
             egui::Popup::open_id(ctx, live_bar::question_id());

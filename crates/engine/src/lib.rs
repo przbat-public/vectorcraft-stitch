@@ -358,6 +358,8 @@ pub(crate) use command_sets::SELECTS_GIVEN_IDS;
 #[cfg(test)]
 use command_sets::given_ids;
 pub use command_sets::{FIT_ACTIVE_ARTBOARD, ON_ACTIVE_ARTBOARD, waits_for_tool_edit};
+// VectorCraft Stitch: the interface plays saved steps without a yes they were saved with.
+pub use command_sets::strip_answers;
 pub use doc_state::{DocState, OpenRows, RecalledSelection};
 pub use error::{EngineError, Result, SCRIPT_BUSY};
 pub use history::{History, HistoryEntry, NamedStep, default_history_budget};

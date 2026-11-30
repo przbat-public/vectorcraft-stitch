@@ -7603,3 +7603,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	un objecte dinàmic: editeu-lo a «Digitalitza la imatge…» (Objecte › Traçat d’imatge)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Això serien més de {count} canvis d’àrees, el màxim que admet un disseny
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	No s’ha escrit res: “{name}” continua igual.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Si substituïu “{name}”, això es perdrà per sempre
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Substitueix igualment
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	En obrir-lo s’ha omès el que VectorCraft encara no pot llegir:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft no pot tornar a escriure aquest fitxer tal com és:
+embroidery	Save As… keeps the file as it is.	“Desa com a…” conserva el fitxer tal com és.
+	Losses When Replacing the Opened File	Pèrdues en substituir el fitxer obert
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	En obrir-lo s’ha omès:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	En obrir-lo s’ha omès {what}, de manera que substituir-lo ho perd per sempre. Deseu-lo amb un altre nom per conservar-ho.
+@msg	the pages not opened	les pàgines que no es van obrir
+@msg	what lies outside the box it was opened to	el que queda fora de la caixa amb què es va obrir
+@msg	its password protection, which a file written over it doesn't keep	la seva protecció amb contrasenya, que un fitxer escrit al damunt no conserva
+@msg	its layers, and the art in those that were off	les seves capes i la il·lustració de les que estaven desactivades
+@msg	the VectorCraft document it carries	el document de VectorCraft que conté
+@msg	what the app that wrote it keeps in it for itself	el que l’aplicació que el va escriure hi guarda per a ella mateixa
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Només la persona que és al teclat pot respondre aquesta pregunta; un agent només la pot cancel·lar

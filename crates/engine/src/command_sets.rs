@@ -57,8 +57,38 @@ const REPLAY_ONLY: [(&str, &str); 26] = [
     ("command.batch", "artboard"),
 ];
 
+/// VectorCraft Stitch: params that answer a question for the moment they are given, whatever the
+/// command: `acknowledgeLoss`, the yes to writing over the file the document was opened from
+/// although that loses something. The journal keeps them, as it keeps every param; an action leaves
+/// them out, so that playing it later over the opened file is refused, and a step saved with one (in
+/// a set file, or recorded before) never plays it ([`strip_answers`]).
+const ANSWERS: [&str; 1] = ["acknowledgeLoss"];
+
+/// VectorCraft Stitch: `p`, the params of command `id`, without the [`ANSWERS`]; a `command.batch`'s
+/// or an `action.batch`'s steps' too, and the steps of an `action.batch` a `command.batch` holds
+/// (batches don't nest further: a `command.batch` refuses another). An action records its steps
+/// through it, and the interface plays saved steps through it.
+pub fn strip_answers(id: &str, p: &mut Value) {
+    if let Value::Object(m) = p {
+        m.retain(|k, _| !ANSWERS.contains(&k.as_str()));
+    }
+    if matches!(id, "command.batch" | "action.batch")
+        && let Some(Value::Array(steps)) = p.get_mut("commands")
+    {
+        for step in steps {
+            let inner = step.get("command").and_then(Value::as_str).filter(|_| id == "command.batch").unwrap_or_default().to_string();
+            if let Some(p) = step.get_mut("params") {
+                // One level more only: an action.batch inside a command.batch.
+                strip_answers(if inner == "action.batch" { "action.batch" } else { "" }, p);
+            }
+        }
+    }
+}
+
 /// `p`, the params of command `id`, without its [`REPLAY_ONLY`] values (a batch: its steps').
 pub(crate) fn strip_replay_only(id: &str, p: &mut Value) {
+    // VectorCraft Stitch: and without the [`ANSWERS`], for every command, a batch's steps' too.
+    strip_answers(id, p);
     let strip = |id: &str, p: &mut Value| {
         if let Value::Object(m) = p {
             m.retain(|k, _| !REPLAY_ONLY.iter().any(|&(c, key)| c == id && key == k));

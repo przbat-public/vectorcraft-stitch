@@ -148,6 +148,17 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             export::export_for_office
         ),
+        // VectorCraft Stitch: what a write over the opened file would lose, for callers that check
+        // before they write.
+        cmd!(
+            query "document.overwriteLosses",
+            "Losses When Replacing the Opened File",
+            [],
+            None,
+            "{path} → {loses, losses: [note…], openedFrom}: whether writing path loses something for good, because it names the file the document was opened from and opening that file left things out (or it is a SEW's or HUS's own format, which VectorCraft reads but doesn't write); every such note, in order (none for another path), where a refused write quotes three; and the file the document was opened from (null when opening it left nothing out). For the one path given: an export's other files (one per artboard, a page beside an image) compare with openedFrom. Reads and writes nothing; the document stays as it is",
+            has_doc,
+            load::overwrite_losses_of
+        ),
         cmd!(
             query "document.exportSettings",
             "Export for Screens Settings",

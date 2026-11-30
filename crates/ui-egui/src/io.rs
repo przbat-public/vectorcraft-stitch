@@ -21,6 +21,8 @@ pub use export::{EXPORT_CANCELLED, cancel_exports, export, export_for_screens, e
 pub(crate) use export::{
     export_files, exported_with_notes, file_url, open_in_app, open_original, reveal_path, run_to_file, save_command_output_named,
 };
+// VectorCraft Stitch: what `run_to_file` did (written, or asked about first), and its check.
+pub(crate) use export::{ToFile, ask_or_refuse_losing};
 pub(crate) use open::report_installed;
 pub(crate) use open::{EXPORT_PRESETS, import_presets, open_with_on, opened};
 pub use open::{
@@ -31,8 +33,14 @@ pub use open::{
 pub(crate) use open::{open_file, opened_with_notes};
 pub use save::{ask_format_options, ask_pdf_options, remember_active_artboard, remember_view, save, save_pdf};
 pub(crate) use save::{export_path, is_web, report_saved, target_path, write_named, write_reporting, write_to};
+// VectorCraft Stitch: the question's Save As… picks a name of its own, and asks again in the
+// question's words when the name picked is the opened file; its Replace Anyway after a save panel's
+// pick shows the format's options.
+pub(crate) use save::{copy_name_pick, loss_words, options_with_yes, pick_named};
+// VectorCraft Stitch: the alert of a background export's write that the question's Replace Anyway made.
+pub(crate) use save::report_write_error;
 #[cfg(test)]
-pub(crate) use save::{report_write_error, saved_status};
+pub(crate) use save::saved_status;
 
 #[cfg(test)]
 mod tests {

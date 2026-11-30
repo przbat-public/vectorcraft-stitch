@@ -7682,3 +7682,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	დინამიკური ობიექტი: დაარედაქტირეთ „სურათის დიგიტალიზაცია…“-ში (ობიექტი › გამოსახულების ვექტორიზაცია)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	ეს იქნებოდა {count}-ზე მეტი ცვლილება არეებზე — მაქსიმუმი, რასაც დიზაინი იღებს
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	არაფერი ჩაწერილა: „{name}“ უცვლელია.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	„{name}“-ის ჩანაცვლებით ეს სამუდამოდ დაიკარგება
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	მაინც ჩანაცვლება
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	გახსნისას გამოტოვდა ის, რისი წაკითხვაც VectorCraft-ს ჯერ არ შეუძლია:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft-ს არ შეუძლია ამ ფაილის ხელახლა ჩაწერა ისე, როგორც არის:
+embroidery	Save As… keeps the file as it is.	„შენახვა როგორც…“ ფაილს უცვლელად ინახავს.
+	Losses When Replacing the Opened File	დანაკარგები გახსნილი ფაილის ჩანაცვლებისას
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	გახსნისას გამოტოვდა:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	გახსნისას გამოტოვდა {what}, ამიტომ ჩანაცვლებით ის სამუდამოდ დაიკარგება. შესანარჩუნებლად შეინახეთ სხვა სახელით.
+@msg	the pages not opened	გვერდები, რომლებიც არ გაიხსნა
+@msg	what lies outside the box it was opened to	ის, რაც იმ ჩარჩოს გარეთაა, რომლითაც გაიხსნა
+@msg	its password protection, which a file written over it doesn't keep	მისი პაროლით დაცვა, რომელსაც მასზე გადაწერილი ფაილი არ ინარჩუნებს
+@msg	its layers, and the art in those that were off	მისი ფენები და გამორთული ფენების ნახატი
+@msg	the VectorCraft document it carries	მასში არსებული VectorCraft-ის დოკუმენტი
+@msg	what the app that wrote it keeps in it for itself	ის, რასაც მისი ჩამწერი აპი მასში თავისთვის ინახავს
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	ამ კითხვაზე პასუხის გაცემა მხოლოდ კლავიატურასთან მყოფ ადამიანს შეუძლია; აგენტს მხოლოდ მისი გაუქმება შეუძლია

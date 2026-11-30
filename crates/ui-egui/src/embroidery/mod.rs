@@ -26,6 +26,8 @@
 //! - [`selection`]: stitch editing's selection on the canvas, its range pills and the live check.
 //! - [`task_bar`]: the Contextual Task Bar's stitch actions while stitches are edited.
 //! - [`point_dialog`]: the Entry Point and Exit Point dialog (X and Y typed, or Auto).
+//! - [`replace_opened`]: the question before writing over the file the document was opened from,
+//!   when that loses something.
 //! - [`text`]: the embroidery interface's words, in the catalogues' `embroidery` context
 //!   ([`crate::et!`], [`crate::etn!`]).
 //! - [`zoom`]: View › Zoom to Box (`view.zoomTo`).
@@ -49,6 +51,7 @@ pub mod numbers;
 pub mod overlay;
 pub mod plan_worker;
 pub mod point_dialog;
+pub mod replace_opened;
 pub mod restore_dialog;
 pub mod rows;
 pub mod selection;
@@ -110,6 +113,31 @@ pub struct Embroidery {
     /// The canvas's bounds of each open document, measured only where an edit changed it
     /// ([`bounds`]).
     pub bounds: bounds::Bounds,
+    /// The question before writing over the file the document was opened from: what it asks about
+    /// and runs, which no agent can set ([`replace_opened`]).
+    pub(crate) replace: Option<replace_opened::Pending>,
+    /// Such questions waiting their turn, first asked first ([`replace_opened::ask`]): asked while
+    /// another showed or waited, while a dialog other than the one whose OK ran their route was open,
+    /// or a file dialog was, or put aside when another dialog took their place.
+    pub(crate) replace_waiting: Vec<replace_opened::Pending>,
+    /// The kind of the dialog whose OK runs now, or under which a question's answer runs its route
+    /// again: a question that route asks takes that dialog under it ([`replace_opened::confirming`]).
+    pub(crate) running_ok: Option<String>,
+    /// How many such questions were asked: the last one's id (`replace_opened::Pending::id`).
+    pub(crate) questions_asked: u64,
+    /// A quit that waits for such questions to be answered ([`replace_opened::quit_after_questions`]).
+    pub(crate) quit_after: bool,
+    /// The path a route runs with that the person picked in a save panel ([`replace_opened::with_picked`]).
+    pub(crate) picked_path: Option<String>,
+    /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).
+    pub(crate) asks_next: bool,
+    /// The person's yes to writing over the opened file, carried into the format's options dialog
+    /// Replace Anyway opened after a save panel's pick: that dialog's kind, the path its OK writes
+    /// with the yes, and the question's document ([`replace_opened::with_carried_yes`]).
+    pub(crate) carried_yes: Option<replace_opened::CarriedYes>,
+    /// The kind of an options dialog whose OK writes now while it is open, and which closes after any
+    /// write ([`replace_opened::writing_from`]): a question the write asks remembers that it does.
+    pub(crate) writing_from: Option<String>,
 }
 
 /// The height of the isolation mode's breadcrumb bar, which upstream draws over the canvas's top
@@ -162,11 +190,43 @@ pub fn canvas_controls(app: &mut VectorcraftApp, ui: &mut egui::Ui) {
     editing::show(app, ui, below);
 }
 
-/// The fork's work at the frame's end: a click on the status bar's counters acted on, then what
-/// the frame asked of the stitch preview planned.
+/// How long a question that replaces work waits before its buttons answer, seconds: the question
+/// before writing over the opened file and the image window's Live bar question (the project
+/// owner's choice, 2026-11-28), so that the second click of a double-click, or a key pressed twice,
+/// can't answer it. Half a second: Windows' default double-click time, 500 ms
+/// (https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setdoubleclicktime),
+/// and about how long Chromium ignores input after a sensitive prompt shows
+/// (https://chromium.googlesource.com/chromium/src/+/HEAD/docs/security/security-considerations-for-browser-ui.md).
+pub(crate) const ANSWER_WAIT_SECS: f64 = 0.5;
+
+/// Whether Command-Period was pressed in this frame on a Mac (in a browser on a Mac too, as egui
+/// tells the platform): it cancels the open dialog as Escape does, as in Mac apps (Apple's alerts
+/// guidance, https://developer.apple.com/design/human-interface-guidelines/alerts; the project
+/// owner's choice, 2026-11-28), and so the progress windows (`export_progress::window`) and the
+/// image window's Live bar question; not the update prompt, which `craft-libs` draws and reads
+/// Escape for itself. Command matched as egui matches its own chords (`Modifiers::matches_logically`):
+/// Shift or Option may be what types the period (French and Belgian AZERTY layouts need Shift), so
+/// they make no other chord; with Control it is another one.
+pub(crate) fn command_period(ctx: &egui::Context) -> bool {
+    let mac = ctx.os() == egui::os::OperatingSystem::Mac;
+    let command = |m: &egui::Modifiers| m.matches_logically(egui::Modifiers::COMMAND) && !m.ctrl;
+    mac && ctx.input(|i| {
+        i.events
+            .iter()
+            .any(|e| matches!(e, egui::Event::Key { key: egui::Key::Period, pressed: true, repeat: false, modifiers, .. } if command(modifiers)))
+    })
+}
+
+/// The fork's work at the frame's end: a click on the status bar's counters acted on, what the frame
+/// asked of the stitch preview planned, and the questions before writing over the opened file
+/// followed (`replace_opened::end_frame`: one that waits shows, one another dialog replaced waits
+/// again, a quit held for them goes on once they are answered, the yes carried into the format's
+/// options goes with its dialog and its document, and the keyboard goes back once the question has
+/// closed).
 pub fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     counters::act(app);
     stitch_preview::schedule(app, ctx);
+    replace_opened::end_frame(app, ctx);
 }
 
 /// The longest a window capture (`ui.screenshot`) waits for the stitch view to be drawn for the
@@ -225,6 +285,8 @@ mod tests_gate;
 mod tests_gate_large;
 #[cfg(test)]
 mod tests_languages;
+#[cfg(test)]
+mod tests_overwrite;
 #[cfg(test)]
 mod tests_preview;
 #[cfg(test)]

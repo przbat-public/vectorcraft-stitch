@@ -514,12 +514,13 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> DialogResult {
             ArtboardPick { range: Some(d.str("range")), ..Default::default() }.resolve(n)?;
         }
     }
-    app.ui.dialog = None;
-    match SaveMode::of(&d.str("__action")) {
+    // VectorCraft Stitch: written while still open, so that Cancel on a question the write asks
+    // brings it back (`writing_from`); the format's own options dialog replaces it.
+    crate::embroidery::replace_opened::writing_from(app, d, |app| match SaveMode::of(&d.str("__action")) {
         Some(mode) if own_dialog(f) => io::ask_format_options(app, mode, f, &path),
         Some(mode) => io::save(app, mode, &json!({ "path": path, "format": f.id, "options": options }), false),
         None => Err(format!("`{}` is no save command", d.str("__action"))),
-    }
+    })
 }
 
 #[cfg(test)]

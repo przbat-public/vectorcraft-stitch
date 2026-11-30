@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use vectorcraft_engine::doc::NodeId;
 use vectorcraft_geom::Affine;
 
-use super::tests::{app, frame, key, live, node, nodes, open_dialog, opened, opened_with, press, undo_steps, until};
+use super::tests::{app, centre_of, frame, key, live, node, nodes, open_dialog, opened, opened_with, press, undo_steps, until};
 use crate::VectorcraftApp;
 
 /// The image window's orange, as the engine writes a colour.
@@ -530,8 +530,8 @@ fn the_window_names_the_picture_a_live_object_holds() {
 }
 
 /// The question answers neither the second click of a double-click on the button that asked nor a
-/// key held from asking: only once the double-click time has passed with no mouse button, Enter or
-/// Space held. Cmd/Ctrl+Enter (Update's) while it shows doesn't turn Convert to Plain Objects'
+/// key held from asking: only once half a second has passed with no mouse button, Enter or Space
+/// held. Cmd/Ctrl+Enter (Update's) while it shows doesn't turn Convert to Plain Objects'
 /// question into Update's.
 #[test]
 fn the_question_answers_neither_a_double_click_nor_a_held_key() {
@@ -560,6 +560,114 @@ fn the_question_answers_neither_a_double_click_nor_a_held_key() {
     frame(&mut app, &ctx, time, vec![]);
     assert!(armed(&app), "armed once let go");
     assert_eq!(undo_steps(&app), steps, "nothing made");
+}
+
+/// The question waits half a second before its buttons answer, as the question before writing over
+/// the opened file does (the project owner's choice): not armed 0.4 s after it shows, with nothing
+/// held; armed after the half second.
+#[test]
+fn the_question_waits_half_a_second() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    // The clock counted from the question itself, which shows in the click's frame.
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    time = shown + BEFORE_HALF_SECOND;
+    frame(&mut app, &ctx, time, vec![]);
+    assert!(asking(&app) && !armed(&app), "not armed at 0.4 s");
+    time = shown + crate::embroidery::ANSWER_WAIT_SECS + 0.05;
+    frame(&mut app, &ctx, time, vec![]);
+    time += 0.05;
+    frame(&mut app, &ctx, time, vec![]);
+    assert!(armed(&app), "armed after the half second");
+}
+
+/// On a Mac, Command-Period dismisses the question as its Cancel would, as Escape does: nothing is
+/// replaced.
+#[test]
+fn command_period_dismisses_the_question_on_a_mac() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    ctx.set_os(egui::os::OperatingSystem::Mac);
+    let steps = undo_steps(&app);
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    assert!(asking(&app), "the question shows");
+    time += 0.05;
+    let command = Modifiers { mac_cmd: true, command: true, ..Default::default() };
+    frame(&mut app, &ctx, time, vec![key(Key::Period, command)]);
+    assert!(!asking(&app) && undo_steps(&app) == steps, "dismissed, nothing replaced");
+}
+
+/// The shortest a host waits between two frames in the test below, seconds (a 60 Hz screen's frame).
+const FRAME: f64 = 1.0 / 60.0;
+/// How long after the half second the test's click comes, seconds.
+const AFTER_THE_WAIT: f64 = 0.1;
+
+/// A frame of the app, as `frame` draws one, at `time` with `events` → how long it asks its host to
+/// wait before drawing the next one (none asked for: `Duration::MAX`).
+fn frame_asking(app: &mut VectorcraftApp, ctx: &egui::Context, time: f64, events: Vec<Event>) -> std::time::Duration {
+    let raw = egui::RawInput {
+        time: Some(time),
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(1440.0, 900.0))),
+        events,
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        crate::dialogs::show(app, ui.ctx());
+    });
+    out.textures_delta.clear();
+    out.viewport_output.get(&egui::ViewportId::ROOT).map_or(std::time::Duration::MAX, |v| v.repaint_delay)
+}
+
+/// The question asks for a frame when its half second is over, as the question before writing over
+/// the opened file does: drawn by a host that draws only the frames asked for, it is armed by then,
+/// so a first click on Don't Replace, the pointer pressed and let go there, answers it.
+#[test]
+fn the_question_asks_for_a_frame_when_its_wait_ends() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    let at = centre_of(&mut app, &ctx, &mut time, DONT_REPLACE, Role::Button);
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    let click = shown + crate::embroidery::ANSWER_WAIT_SECS + AFTER_THE_WAIT;
+    // The frames the window asks for, and no other, until the click.
+    while time < click {
+        let delay = frame_asking(&mut app, &ctx, time, vec![]).as_secs_f64();
+        if time + delay >= click {
+            break;
+        }
+        time += delay.max(FRAME);
+    }
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    frame(&mut app, &ctx, click, vec![Event::PointerMoved(at), button(true)]);
+    frame(&mut app, &ctx, click + FRAME, vec![button(false)]);
+    assert!(!asking(&app), "answered on the first click");
+}
+
+/// A moment before the questions' half-second wait is over, seconds.
+const BEFORE_HALF_SECOND: f64 = 0.4;
+
+/// A click on Replace 0.4 s after the question shows, counted from the question itself, replaces
+/// nothing; one after the half second converts.
+#[test]
+fn a_click_on_replace_before_the_half_second_replaces_nothing() {
+    let (mut app, ctx, mut time, _) = edited_live_object_open();
+    let steps = undo_steps(&app);
+    press(&mut app, &ctx, &mut time, CONVERT, Role::Button);
+    let at = centre_of(&mut app, &ctx, &mut time, REPLACE, Role::Button);
+    let shown = live(&app).question.as_ref().map(|q| q.shown).expect("the question");
+    let button = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    time = shown + BEFORE_HALF_SECOND;
+    frame(&mut app, &ctx, time, vec![Event::PointerMoved(at), button(true)]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(false)]);
+    let early = (asking(&app), undo_steps(&app) == steps);
+    time = shown + crate::embroidery::ANSWER_WAIT_SECS + AFTER_THE_WAIT;
+    frame(&mut app, &ctx, time, vec![]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(true)]);
+    time += FRAME;
+    frame(&mut app, &ctx, time, vec![button(false)]);
+    until(&mut app, &ctx, &mut time, |app| open_dialog(app).is_none());
+    assert_eq!((early, undo_steps(&app)), ((true, true), steps + 1), "nothing at 0.4 s, converted after the half second");
 }
 
 /// Agents keep a live object as they create: `ui.dialog.set {field: "keep", value: "live"}` (taken though the

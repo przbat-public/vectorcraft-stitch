@@ -7223,3 +7223,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	динамічний об’єкт: змініть його в «Оцифрувати зображення…» (Об’єкт › Трасування зображення)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Це було б понад {count} змін областей — найбільше, що приймає один дизайн
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Нічого не записано: файл «{name}» без змін.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Під час заміни «{name}» це буде втрачено назавжди
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Однаково замінити
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	При відкритті було пропущено те, що VectorCraft поки що не вміє читати:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft не може знову записати цей файл у поточному вигляді:
+embroidery	Save As… keeps the file as it is.	«Зберегти як…» залишить файл без змін.
+	Losses When Replacing the Opened File	Втрати під час заміни відкритого файлу
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	При відкритті було пропущено:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	При відкритті було пропущено {what}, тому заміна втратить це назавжди. Збережіть під іншою назвою, щоб це зберегти.
+@msg	the pages not opened	сторінки, які не було відкрито
+@msg	what lies outside the box it was opened to	те, що лежить поза рамкою, за якою його відкрито
+@msg	its password protection, which a file written over it doesn't keep	його захист паролем, якого файл, записаний поверх, не зберігає
+@msg	its layers, and the art in those that were off	його шари та графіка у вимкнених шарах
+@msg	the VectorCraft document it carries	документ VectorCraft, який він містить
+@msg	what the app that wrote it keeps in it for itself	те, що застосунок, який його записав, зберігає в ньому для себе
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Відповісти на це питання може лише людина за клавіатурою; агент може його лише скасувати

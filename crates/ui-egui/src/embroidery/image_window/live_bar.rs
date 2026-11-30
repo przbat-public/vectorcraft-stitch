@@ -19,8 +19,8 @@
 //!   to Plain Objects** (the project owner's choice, 2026-11-18).
 //! - **The question** before a live object's objects changed by hand are replaced takes the
 //!   buttons' place (one dialog at a time): its words, Don't Replace (the safe answer, coral, in the
-//!   coral button's place, taking the keyboard) and Replace; they answer only once the double-click
-//!   time has passed with no mouse button, Enter or Space held, and the keyboard goes back to the
+//!   coral button's place, taking the keyboard) and Replace; they answer only once half a second
+//!   has passed with no mouse button, Enter or Space held, and the keyboard goes back to the
 //!   button that asked when it is let go. Its words wrap in rows of about one length.
 //! - **The keyboard** shows on the bar's buttons with the panels' focus ring (upstream's buttons
 //!   draw none).
@@ -341,13 +341,18 @@ pub(crate) fn show(app: &mut VectorcraftApp, ui: &mut Ui, now: f64) -> Option<As
     let create_waiting = live.create_waiting;
     let announced = live.announced.clone();
     // The question's buttons answer only once it is armed (`Question::armed`), as of the frame
-    // before: it arms once the double-click time has passed with no mouse button, Enter or Space
-    // held (what presses a button).
+    // before: it arms once half a second (`ANSWER_WAIT_SECS`) has passed with no mouse button, Enter
+    // or Space held (what presses a button).
     let held = ui.input(|i| i.pointer.any_down() || i.key_down(egui::Key::Enter) || i.key_down(egui::Key::Space));
-    let double_click = ui.ctx().options(|o| o.input_options.max_double_click_delay);
+    let wait = crate::embroidery::ANSWER_WAIT_SECS;
     let question = live.question.as_mut().map(|q| {
         let asking = (q.armed, std::mem::take(&mut q.focus));
-        q.armed |= now - q.shown >= double_click && !held;
+        q.armed |= now - q.shown >= wait && !held;
+        // Armed without more input once the time has passed, as the question before writing over the
+        // opened file is: a frame is asked for then, so that the first click after it answers.
+        if !q.armed {
+            ui.ctx().request_repaint_after_secs((wait - (now - q.shown)).max(0.0) as f32);
+        }
         asking
     });
     let refocus = live.refocus.take();

@@ -188,6 +188,17 @@ pub(crate) fn as_entry<R>(app: &mut VectorcraftApp, entry: impl FnOnce() -> Entr
     r
 }
 
+/// VectorCraft Stitch: [`as_entry`] with `entry` in place of the one running now, if any, while `f`
+/// runs: the question before writing over the opened file runs its Save As…'s pick so, whose answer,
+/// coming later, goes to that question alone, never to the dialog's OK that showed it
+/// (`embroidery::replace_opened`).
+pub(crate) fn as_own_entry<R>(app: &mut VectorcraftApp, entry: Entry, f: impl FnOnce(&mut VectorcraftApp) -> R) -> R {
+    let outer = app.picks.entry.replace(entry);
+    let r = f(app);
+    app.picks.entry = outer;
+    r
+}
+
 /// [`as_entry`] for a panel's or a dialog's button that `f` handles.
 pub(crate) fn button(app: &mut VectorcraftApp, f: impl Fn(&mut VectorcraftApp) + 'static) {
     let f = Rc::new(f);

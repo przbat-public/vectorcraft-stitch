@@ -455,6 +455,9 @@ registry! {
     EmbroideryRestore: [crate::embroidery::restore_dialog::KIND] => crate::embroidery::restore_dialog::SPEC,
     // VectorCraft Stitch: Digitize Image…, the large window that digitizes an image live.
     EmbroideryImage: [crate::embroidery::image_window::KIND] => crate::embroidery::image_window::SPEC,
+    // VectorCraft Stitch: the question before writing over the file the document was opened from,
+    // which no Enter answers.
+    ReplaceOpenedFile: [crate::embroidery::replace_opened::KIND] => crate::embroidery::replace_opened::SPEC,
 }
 
 /// The button labels the shared dialog frame can show (OK, discard, the fixed Cancel/Close and
@@ -483,6 +486,23 @@ fn spec(kind: &str) -> &'static DialogSpec {
 /// own state), `discard` on a dialog with a discard button, `preview` on one with a live preview,
 /// one of its spec's `inputs` for its kind, or one it `passes` on.
 pub fn accepts_field(d: &Dialog, field: &str) -> bool {
+    // VectorCraft Stitch: the question before writing over the opened file is the person's: nothing
+    // of it is set from outside (what it runs is the app's).
+    if d.kind == crate::embroidery::replace_opened::KIND {
+        return false;
+    }
+    // VectorCraft Stitch: nor is the mark that a dialog's path is the one the person picked in a save
+    // panel (`replace_opened::PICKED`): set by an agent, its own path would be asked of the person as
+    // theirs, where the project owner chose that a path an agent gives is refused.
+    if field == crate::embroidery::replace_opened::PICKED {
+        return false;
+    }
+    // VectorCraft Stitch: nor the dialog a dialog was opened over (`PARENT`), which Cancel shows
+    // again: set by an agent, it would nest a dialog of the agent's own under another (a question in
+    // its words, or a mark that its path is the person's).
+    if field == PARENT {
+        return false;
+    }
     let spec = spec(&d.kind);
     d.fields.contains_key(field)
         || field.starts_with("__")
@@ -584,6 +604,10 @@ pub fn cancel(app: &mut VectorcraftApp) {
         if d.kind == safe_mode::STOPPED {
             safe_mode::cancel_stopped(app);
         }
+        // VectorCraft Stitch: the question before writing over the opened file says nothing was written.
+        if d.kind == crate::embroidery::replace_opened::KIND {
+            crate::embroidery::replace_opened::cancelled(app, &d);
+        }
         // The growth question's Cancel button is its Stop button.
         if d.kind == script_run::GROWTH_KIND {
             app.session.script_request_stop();
@@ -622,7 +646,11 @@ pub fn confirm(app: &mut VectorcraftApp) -> DialogResult {
     missing_fonts::requeue_replaced(app);
     let Some(d) = app.ui.dialog.clone() else { return Err("no dialog open".into()) };
     // A file dialog it shows off the UI thread confirms the dialog as it is again.
-    let r = crate::picks::as_entry(app, || crate::picks::Entry::Confirm(Box::new(d.clone())), |app| (spec(&d.kind).confirm)(app, &d));
+    // VectorCraft Stitch: and a question about writing over the opened file that this OK asks takes
+    // this dialog under it (`replace_opened::confirming`).
+    let r = crate::embroidery::replace_opened::confirming(app, Some(&d.kind), |app| {
+        crate::picks::as_entry(app, || crate::picks::Entry::Confirm(Box::new(d.clone())), |app| (spec(&d.kind).confirm)(app, &d))
+    });
     settle(app);
     r
 }
@@ -704,7 +732,9 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
     if after_panel && !ctx.input(|i| i.key_down(egui::Key::Enter) || i.key_pressed(egui::Key::Enter)) {
         d.fields.remove(AFTER_PANEL);
     }
-    let heading = (spec.heading)(&d);
+    // VectorCraft Stitch: the question before writing over the opened file is drawn in the words the
+    // app keeps for it, whatever its dialog holds (`replace_opened::heading`).
+    let heading = crate::embroidery::replace_opened::heading(app, &d).unwrap_or_else(|| (spec.heading)(&d));
     let revolves = revolve_gizmo::active(&d);
     if revolves {
         revolve_gizmo::show(app, ctx, &mut d);

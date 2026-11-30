@@ -7204,3 +7204,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	라이브 개체입니다. ‘이미지 디지타이징…’에서 편집하세요(개체 › 이미지 추적)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	디자인 하나에 허용되는 최대 {count}개의 영역 변경을 넘게 됩니다
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	아무것도 기록되지 않았습니다. “{name}”은(는) 그대로입니다.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	“{name}”을(를) 바꾸면 다음 내용이 영구히 사라집니다
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	그래도 바꾸기
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	파일을 열 때 VectorCraft가 아직 읽지 못하는 다음 내용이 제외되었습니다:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft는 이 파일을 있는 그대로 다시 쓸 수 없습니다:
+embroidery	Save As… keeps the file as it is.	“다른 이름으로 저장…”을 사용하면 파일이 그대로 유지됩니다.
+	Losses When Replacing the Opened File	연 파일을 바꿀 때 사라지는 내용
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	파일을 열 때 다음 내용이 제외되었습니다:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	파일을 열 때 {what}이(가) 제외되어, 덮어쓰면 해당 내용이 영구적으로 사라집니다. 보존하려면 다른 이름으로 저장하세요.
+@msg	the pages not opened	열지 않은 페이지
+@msg	what lies outside the box it was opened to	열 때 사용한 상자 밖에 있는 내용
+@msg	its password protection, which a file written over it doesn't keep	암호 보호(덮어쓴 파일에는 남지 않음)
+@msg	its layers, and the art in those that were off	레이어와 꺼져 있던 레이어의 아트워크
+@msg	the VectorCraft document it carries	파일에 들어 있는 VectorCraft 문서
+@msg	what the app that wrote it keeps in it for itself	이 파일을 쓴 앱이 자체적으로 보관하는 내용
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	이 질문에는 키보드 앞에 있는 사람만 답할 수 있습니다. 에이전트는 취소만 할 수 있습니다

@@ -218,8 +218,11 @@ pub(crate) fn command_period(ctx: &egui::Context) -> bool {
 }
 
 /// The fork's work at the frame's end: a click on the status bar's counters acted on, what the frame
-/// asked of the stitch preview planned, and the keyboard given back once the question before writing
-/// over the opened file has closed.
+/// asked of the stitch preview planned, and the questions before writing over the opened file
+/// followed (`replace_opened::end_frame`: one that waits shows, one another dialog replaced waits
+/// again, a quit held for them goes on once they are answered, the yes carried into the format's
+/// options goes with its dialog and its document, and the keyboard goes back once the question has
+/// closed).
 pub fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     counters::act(app);
     stitch_preview::schedule(app, ctx);

@@ -8484,7 +8484,10 @@ the app shows that panel off the window's thread, the agent's request is answere
 question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent can only cancel
 it (`ui.dialog.cancel`); its `ui.dialog.confirm`, or a click its input made on Replace Anyway or Save As…, is refused
 and leaves it open, and `ui.dialog.set` sets none of its fields, refused in the same words (`inspect_ui` reads its
-words). It closes with its document, and the person's answer writes inside the agent's folders. The questions show
+words), and sets no dialog's `__parent`. It closes with its document, and the person's answer writes inside the
+agent's folders, never in place of a confined request's own, but for the format's options that Replace Anyway shows
+after a save panel's pick, which write with the person's access (FORK.md's work list); an agent's OK of the question
+whether to replace another file shown over it is refused too. The questions show
 one at a time: a reply `{pending: "replaceOpenedFile", waiting: true}` says that the question waits behind another, an
 open dialog or a file dialog, so the open dialog isn't the question. A recorded action never keeps
 `acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file

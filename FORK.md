@@ -339,6 +339,30 @@ project owner's choice, 2026-11-28, „Plik roboczy (polecam)”):
    over the file asks
    (https://docs.wilcom.com/embroiderystudio/27/en/OnlineHelp/Production/convert/convert-4.htm).
 
+**After the overwrite PR**, found by its last check (2026-11-30) and left for later under the
+project owner's stopping rule, since none of them loses a file:
+- the quit held for the questions should wait for a dialog the answer opened, the format's options
+  that Replace Anyway shows among them, rather than go on over it; Cancel on the Save changes
+  question should let go of a held quit;
+- whether a document's own window or tab should hold its question as the main window does (the
+  project owner's reading of „Najpierw pytanie”), and the Dock's Quit and logout on macOS, which take
+  upstream's path round the hold (`with_close_requested_on_terminate`);
+- an agent's queued question shows right after the person's own, in the same words, so that it
+  reads as theirs; the queue has no limit; when several questions are let go together, the status
+  bar names only the last; `app.quit`'s reply while the questions wait has no `waiting: true`;
+- Save As…'s suggestion is compared with the file asked about as text, not as the question compares
+  files; a second question asked during a rerun under a dialog that writes while open forgets that
+  dialog; Save As…'s own panel picking the opened file again skips the format's options;
+- `ui.paramDialog` passes an agent's params on as the dialog's fields, `__parent` and the pick's mark
+  among them: a question nested there shows the app's words, but a dialog marked with the person's
+  pick can still be nested; the refusal of the pick's mark says the dialog has no such field;
+- the docs of Command-Period say that Shift is allowed, where Option is too;
+- tests: `a_saved_steps_yes_is_refused_at_every_speed` doesn't check that the playback reached the
+  export, and `an_options_dialog_writes_in_the_background_too` leaves out the progress window; no
+  test yet holds quitting with a modified document and a question at once, Save As… on a background
+  export's question given a name whose artboard file is the opened one, the same Save As… answered
+  later off the window's thread, or a late Save As… answer that names the opened file again.
+
 **Alongside, at any time:** new machine formats (done: Husqvarna Viking and Pfaff VP3, read and
 written with each block's own colour, Brother PEC on its own, Happy TAP and Wilcom T01; Janome SEW
 and Husqvarna Viking HUS, read only (the 2026-11-18 rows on SEW and HUS); next, each once a fuller
@@ -673,6 +697,7 @@ without asking the owner. A new decision gets a row here in the PR that makes it
 | 2026-11-29 | The person's answer to a question that an agent's request raised writes inside that request's folders | decided in review, under upstream's promise that what an agent starts reads and writes only inside its request's folders: the person's Replace Anyway wrote with the person's own access, wherever the agent had named the files | the person's yes widening the agent's folders | `embroidery/replace_opened.rs` (`Pending::scope`), `io/export.rs` (the export's folders, taken when it starts); `the_persons_answer_writes_inside_the_agents_folders`, `the_persons_answer_to_an_agents_save_writes_inside_its_folders` |
 | 2026-11-29 | An exporter plug-in's parameters dialog comes back on Cancel, as EPS, DXF, SVG and PNG Options do | decided in review, under the project owner's „Anuluj wraca do opcji (polecam)” of 2026-11-28: it is an options dialog of the same kind | naming it a dialog that can't come back | `dialogs/plugin.rs` (`export_confirm`); `cancel_on_the_question_brings_back_an_exporters_parameters` |
 | 2026-11-29 | Choices made while building the fourth round's fixes: the question's id is a field of its dialog that no agent can set; Save As…'s pick runs under an entry of its own (`picks::as_own_entry`), so that its late answer goes to its question by id; the dialog whose OK runs the route is known from `dialogs::confirm` and from a question's own rerun (`confirming`), and only it goes under the question; a question that another dialog replaced goes back to the front of the queue; the window that waits for the questions is the app's main window; the yes carried into a format's options is kept by the app with that dialog's kind and path; a failed write after Replace Anyway over a dialog that writes while open closes that dialog and shows its alert at once, as its own OK does; a PDF carrying its VectorCraft document, opened at any page range, is noted as having left that document out (upstream restores it only when no pages are given); the box and the layers are noted only when the carried document wasn't restored; on a Mac, Command-Period cancels the progress windows and the Live bar's question too, gives a dropdown or popover open in a dialog the frame's Escape, so that each closes as on Escape, and clears Preferences' search field first, Shift allowed (some layouts need it to type the period); `ui.dialog.set` on the question is refused in the answer's own words; the reply of a question that waits says `waiting: true`; the copy's name is numbered when it is the file asked about; a legacy `.ai` save names its files per artboard with the encoder's own choice of artboards; Export As PNG…'s pick follows the question through a marked import of `picking` | each answers a defect that the check of 2026-11-29 found: a late or replayed answer acting on another question; a dialog dropped unanswered; a question let go unsaid; the window closing on a waiting question; the options skipped; an alert hidden behind its dialog; a page range that left the document out unnoted; notes of losses that didn't happen; Command-Period doing nothing where Escape works; a refusal listing the fields it refused; an agent unable to tell the open dialog from the question; a suggestion that was the file asked about; a legacy `.ai`'s files written unasked; two questions for one PNG | an id an agent could set; picks replaying the question's dialog as it was; a list of the dialog kinds that may go under a question; letting a replaced question go with a word; holding a document's own window too; the yes as a field of the dialog; leaving the dialog open with its alert behind it; changing upstream's rule for restoring the carried document; the box and layers noted from the options; Command-Period as Escape everywhere in the app; a new string for the refusal; another method for an agent to ask whether the question waits; a number on every copy; a second list of the legacy encoder's artboards; the import's full path in the route's line (it re-indents upstream's lines) | `embroidery/replace_opened.rs`, `embroidery/mod.rs`, `picks.rs`, `dialogs.rs`, `dialogs/plugin.rs`, `control.rs`, `shortcuts.rs`, `export_progress.rs`, `unsaved.rs`, `app.rs`, `menus/run.rs`, `io.rs`, `io/save.rs`, `io/export.rs`, `embroidery/image_window/mod.rs`, `engine/src/cmd/fileio/load.rs`, `pdfimport.rs`, `legacy_ai.rs`, `save.rs`, `engine/src/command_sets.rs`; the tests the rows above name, and `the_notes_of_a_file_opened_in_part_say_only_what_it_left_out`, `a_restored_document_leaves_out_no_box_or_layers`, `command_period_cancels_the_progress_window_on_a_mac`, `command_period_dismisses_the_question_on_a_mac`, `command_period_clears_the_search_then_closes_the_dialog_on_a_mac`, `command_period_with_shift_cancels_the_question_on_a_mac`, `command_period_closes_a_dropdown_open_in_a_dialog`, `a_failed_replace_anyway_over_an_options_dialog_shows_its_alert`, `setting_the_questions_fields_is_refused_in_its_own_words`, `a_waiting_questions_reply_says_it_waits`, `save_as_never_suggests_the_file_asked_about`, `a_legacy_ai_saves_file_per_artboard_is_asked_about`, `export_as_png_picking_the_opened_file_asks_one_question` |
+| 2026-11-30 | The last fixes of the overwrite PR, under the project owner's stopping rule (only a defect that can lose a file, or an earlier defect coming back, stops the push): the question whether to replace another file that shows over the question is the person's alone, as the question is, an agent's OK of it refused and the question kept; the question's folders never take the place of a confined request's own; the question waits its half second again after a file dialog shown over it closes, whatever it answered, Cancel taking the keyboard again; the yes carried into the format's options belongs to the question's document, the options closing, writing nothing, when it closes or another is made active; the question's heading is drawn from the words the app keeps, and an agent can't set a dialog's `__parent` | each answers a blocking finding of the check of 2026-11-30: an agent's OK of that replace question wrote the copy over another file, outside a confined agent's folders too, where round three had refused it; the question armed under Save As…'s panel shown off the window's thread and came back armed at once; with the question's document closed or switched under the options, their OK wrote another document over the file; an agent could show the question in its own words through a dialog's parent | resetting the arming only where Save As…'s late answer runs (it misses the cancelled panel and the menu bar's Save As); refusing the late answer itself after the replace question had closed; the yes tied to the path alone; refusing `__parent` without drawing the heading from the app (`ui.paramDialog` still passes its params on) | `dialogs/confirm.rs` (the replace question's OK), `dialogs.rs` (`show`'s heading, `accepts_field`), `embroidery/replace_opened.rs` (`refused_over_question`, `in_its_scope`, `body`, `keep_keyboard`, `CarriedYes`, `heading`); `an_agents_ok_of_the_replace_question_over_the_question_is_refused`, `a_confined_agents_ok_of_the_replace_question_writes_nothing_outside`, `the_questions_folders_never_replace_a_confined_requests_own`, `the_question_waits_its_half_second_after_a_file_dialog_closes`, `the_carried_yes_stays_with_its_document`, `the_carried_yes_goes_with_its_dialog`, `an_agent_cant_set_a_dialogs_parent`, `the_question_shown_again_has_the_apps_heading` |
 
 ## Clean-room for embroidery
 
@@ -884,9 +909,13 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
   `tools_never_leave_interactions_open`), and
   `crates/engine/tests/import_fuzz.rs`, `designs_with_stops_never_panic` (a `proptest!` block of
   its own at the end of the file, after upstream's last, where upstream appends most often), and
-  `crates/engine/src/tests/journal.rs`, `an_action_never_keeps_a_yes_to_writing_over_the_opened_file`
-  and `an_action_batch_recorded_keeps_no_yes` (tests of their own at the end of the file, each
-  marked). The
+  `crates/engine/src/tests/journal.rs`, `an_action_never_keeps_a_yes_to_writing_over_the_opened_file`,
+  `an_action_batch_recorded_keeps_no_yes` and `a_batch_holding_an_action_batch_recorded_keeps_no_yes`
+  (tests of their own at the end of the file, each marked), and
+  `crates/ui-egui/src/prefs_dialog/tests.rs`, `command_period_clears_the_search_then_closes_the_dialog_on_a_mac`
+  (marked, before upstream's test of Escape in the search field), and `crates/pdf/src/tests.rs`,
+  `whether_a_pdf_is_encrypted_is_read_from_its_last_trailer` with its `with_trailer` (marked, before
+  `doc`). The
   fork's property suites run from a fixed seed (`vectorcraft_testkit::embroidery::proptest_config`,
   upstream's pathops pattern; `doc/src/embroidery/transform.rs`, which the test kit can't reach, from
   the same seed by its own `seeded`) unless `PROPTEST_RNG_SEED` is set.
@@ -1253,7 +1282,7 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     popover is open and clears Preferences' search first; `export_progress.rs`'s `window` cancels
     on Command-Period too; `menus/run.rs` imports `replace_opened::picking` for Export As PNG…'s
     pick, which drops a request's `acknowledgeLoss`; `dialogs/plugin.rs`'s `export_confirm` writes
-    through `writing_from`; `io/save.rs`'s `plan` takes the yes carried into a format's options
+    through `writing_from`; `io/save.rs`'s `save` takes the yes carried into a format's options
     (`replace_opened::with_carried_yes`), `save` and `ask_before_losing_about` take whether the
     format's options show after Replace Anyway (`options_with_yes`), `ask_pdf_options` plans with
     the yes (it only reads the options), and its question's reply says when it waits
@@ -1268,6 +1297,11 @@ Where merging `main` (upstream) into the fork conflicts, and how to resolve each
     its VectorCraft document, and drops the box's and the layers' notes when that document was
     restored; `command_sets.rs`'s `strip_answers` reaches an `action.batch` inside a `command.batch`;
     `crates/pdf/src/tests.rs` has a marked test of `is_encrypted`.
+  - The last fixes of 2026-11-30 (each marked): `dialogs/confirm.rs`'s replace question
+    (`REPLACE_SPEC`'s `confirm`) refuses an agent's OK while it is shown over the question
+    (`replace_opened::refused_over_question`); `dialogs.rs`'s `show` draws the question's heading
+    from the words the app keeps (`replace_opened::heading`), and `accepts_field` refuses `__parent`
+    (`PARENT`) on any dialog.
 - **Upstream split its large files into modules on 2026-10-26** (some fifty commits, each titled
   `refactor(<crate>): move <file> items to …`); the 2026-11-02 sync moved every hook with the
   function it sits in, and the lists above name their new homes. A file split again meets the

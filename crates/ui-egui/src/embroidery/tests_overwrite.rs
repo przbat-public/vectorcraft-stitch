@@ -3912,8 +3912,8 @@ fn save_as_template_over_another_apps_ait_asks() {
 }
 
 /// A saved step carrying the yes is refused however the action plays: step by step, and after a
-/// stop and Continue; nothing is written. (Batch… plays the same included steps: round 3's
-/// `a_saved_steps_yes_is_never_played` checks what it is given.)
+/// stop and Continue; nothing is written. (Batch… plays the same included steps, which
+/// `a_saved_steps_yes_is_never_played` checks.)
 #[test]
 fn a_saved_steps_yes_is_refused_at_every_speed() {
     use crate::panels::actions::{Action, ActionSet, CONTINUE_PLAYBACK, PLAY_ACTION, PLAYBACK_OPTIONS, playback_drawn, tick_playback};

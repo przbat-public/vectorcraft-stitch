@@ -1668,6 +1668,69 @@ fn the_question_waits_its_half_second_after_a_file_dialog_closes() {
     );
 }
 
+/// The yes that Replace Anyway carries into the format's options belongs to the question's
+/// document: another document made active under the Save PDF that Replace Anyway opened (as the menu
+/// bar can), or the question's document closed, closes Save PDF without writing, which the status
+/// bar says, and the file stays as it was.
+#[test]
+fn the_carried_yes_stays_with_its_document() {
+    let mut got = vec![];
+    for close in [false, true] {
+        let d = dir(if close { "carried-closed" } else { "carried-switched" });
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "design.pdf");
+        app.session.doc_mut().unwrap().mark_saved();
+        let a = app.session.active_index().unwrap();
+        app.run("file.new", json!({"width": 100, "height": 100})).unwrap();
+        app.run("shape.rectangle", json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+        let b = app.session.active_index().unwrap();
+        app.run("document.activate", json!({"index": a})).unwrap();
+        assert_eq!(app.run("file.saveAs", json!({})).unwrap()["pending"], LOSS_QUESTION);
+        dialogs::confirm(&mut app).unwrap();
+        assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Save PDF after Replace Anyway");
+        if close {
+            crate::unsaved::close(&mut app, a).unwrap();
+        } else {
+            app.run("document.activate", json!({"index": b})).unwrap();
+        }
+        frame_end(&mut app);
+        let _ = dialogs::confirm(&mut app);
+        crate::background::wait_all(&mut app);
+        got.push((close, read(&path) == AS_OPENED, kind(&app) == Some(SAVE_PDF_DIALOG), app.ui.status == nothing_written("design.pdf")));
+        std::fs::remove_dir_all(d).ok();
+    }
+    assert_eq!(got, [(false, true, false, true), (true, true, false, true)], "nothing written, Save PDF closed, said so");
+}
+
+/// The carried yes goes with its dialog: the Save PDF that Replace Anyway opened cancelled, or
+/// another dialog in its place, a Save PDF opened later for that file asks again, writing nothing.
+#[test]
+fn the_carried_yes_goes_with_its_dialog() {
+    let mut got = vec![];
+    for replaced in [false, true] {
+        let d = dir(if replaced { "carried-replaced" } else { "carried-cancelled" });
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "design.pdf");
+        assert_eq!(app.run("file.saveAs", json!({})).unwrap()["pending"], LOSS_QUESTION);
+        dialogs::confirm(&mut app).unwrap();
+        assert_eq!(kind(&app), Some(SAVE_PDF_DIALOG), "Save PDF after Replace Anyway");
+        if replaced {
+            app.ui.dialog = Some(Dialog::new("someForm", json!({})));
+        } else {
+            dialogs::cancel(&mut app);
+        }
+        frame_end(&mut app);
+        let gone = app.embroidery.carried_yes.is_none();
+        app.ui.dialog = None;
+        crate::io::ask_pdf_options(&mut app, vectorcraft_engine::cmd::fileio::SaveMode::SaveAs, &path).unwrap();
+        let asked = dialogs::confirm(&mut app).ok().map(|r| r["pending"].clone());
+        got.push((replaced, gone, asked, read(&path) == AS_OPENED));
+        std::fs::remove_dir_all(d).ok();
+    }
+    let asked = Some(json!(LOSS_QUESTION));
+    assert_eq!(got, [(false, true, asked.clone(), true), (true, true, asked, true)], "the yes gone, asked again, nothing written");
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

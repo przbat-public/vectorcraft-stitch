@@ -524,16 +524,27 @@ pub(crate) fn end_frame(app: &mut VectorcraftApp, ctx: &egui::Context) {
     }
 }
 
+/// The person's yes that Replace Anyway carries into the format's options dialog it opened
+/// ([`carry_yes`]): that dialog's kind, the file its OK writes, and the question's document, whose
+/// save it is.
+pub(crate) struct CarriedYes {
+    kind: String,
+    path: String,
+    doc: u64,
+}
+
 /// The params of a save that the format's options dialog's OK runs, with the person's yes to
-/// writing over the opened file when Replace Anyway opened that dialog for this path ([`carry_yes`]):
-/// the person's OK of it carries the yes, so that nothing asks twice; an agent's OK doesn't, and is
-/// asked about again (`io::save`, marked).
+/// writing over the opened file when Replace Anyway opened that dialog for this path ([`carry_yes`])
+/// and the question's document is the active one: the person's OK of it carries the yes, so that
+/// nothing asks twice; an agent's OK doesn't, and is asked about again (`io::save`, marked).
 pub(crate) fn with_carried_yes(app: &VectorcraftApp, p: &Value) -> Value {
     let mut p = p.clone();
-    let Some((kind, path)) = &app.embroidery.carried_yes else { return p };
-    let its_ok = app.embroidery.running_ok.as_deref() == Some(kind.as_str()) && !app.automation_is_acting();
+    let Some(yes) = &app.embroidery.carried_yes else { return p };
+    let its_ok = app.embroidery.running_ok.as_deref() == Some(yes.kind.as_str()) && !app.automation_is_acting();
+    let its_document = app.session.active().is_some_and(|st| st.uid == yes.doc);
     if its_ok
-        && p.get("path").and_then(Value::as_str) == Some(path.as_str())
+        && its_document
+        && p.get("path").and_then(Value::as_str) == Some(yes.path.as_str())
         && let Some(o) = p.as_object_mut()
     {
         o.insert("acknowledgeLoss".into(), json!(true));
@@ -541,17 +552,29 @@ pub(crate) fn with_carried_yes(app: &VectorcraftApp, p: &Value) -> Value {
     p
 }
 
-/// The format's options dialog open now, which Replace Anyway opened for a save to `path`, carries
-/// the person's yes into its OK ([`with_carried_yes`]).
+/// The format's options dialog open now, which Replace Anyway opened for a save to `path` of the
+/// active document (the question's, which Replace Anyway made active), carries the person's yes into
+/// its OK ([`with_carried_yes`]).
 pub(crate) fn carry_yes(app: &mut VectorcraftApp, path: &str) {
-    app.embroidery.carried_yes = app.ui.dialog.as_ref().map(|d| (d.kind.clone(), path.to_string()));
+    let doc = app.session.active().map(|st| st.uid);
+    app.embroidery.carried_yes = app.ui.dialog.as_ref().zip(doc).map(|(d, doc)| CarriedYes { kind: d.kind.clone(), path: path.to_string(), doc });
 }
 
-/// The yes carried into a format's options dialog goes with that dialog.
+/// The yes carried into a format's options dialog goes with that dialog, and that dialog with the
+/// question's document: when the document closes, or another is made active (the menu bar can, under
+/// an open dialog), the dialog closes, writing nothing, which the status bar says, as the question
+/// does.
 fn drop_carried_yes(app: &mut VectorcraftApp) {
-    let gone = app.embroidery.carried_yes.as_ref().is_some_and(|(kind, _)| app.ui.dialog.as_ref().is_none_or(|d| &d.kind != kind));
-    if gone {
+    let Some(yes) = &app.embroidery.carried_yes else { return };
+    if app.ui.dialog.as_ref().is_none_or(|d| d.kind != yes.kind) {
         app.embroidery.carried_yes = None;
+        return;
+    }
+    if app.session.active().is_none_or(|st| st.uid != yes.doc) {
+        let path = yes.path.clone();
+        app.embroidery.carried_yes = None;
+        app.ui.dialog = None;
+        nothing_written(app, &path);
     }
 }
 

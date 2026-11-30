@@ -132,9 +132,9 @@ pub struct Embroidery {
     /// A save panel picks for a route that asks that question next ([`replace_opened::picking`]).
     pub(crate) asks_next: bool,
     /// The person's yes to writing over the opened file, carried into the format's options dialog
-    /// Replace Anyway opened after a save panel's pick: that dialog's kind, and the path its OK
-    /// writes with the yes ([`replace_opened::with_carried_yes`]).
-    pub(crate) carried_yes: Option<(String, String)>,
+    /// Replace Anyway opened after a save panel's pick: that dialog's kind, the path its OK writes
+    /// with the yes, and the question's document ([`replace_opened::with_carried_yes`]).
+    pub(crate) carried_yes: Option<replace_opened::CarriedYes>,
     /// The kind of an options dialog whose OK writes now while it is open, and which closes after any
     /// write ([`replace_opened::writing_from`]): a question the write asks remembers that it does.
     pub(crate) writing_from: Option<String>,

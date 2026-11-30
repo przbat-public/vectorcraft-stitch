@@ -1616,6 +1616,58 @@ fn a_confined_agents_ok_of_the_replace_question_writes_nothing_outside() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// The question isn't armed while a file dialog covers it (Save As…'s panel shown off the window's
+/// thread, as on macOS and Linux): once that panel closes, cancelled, Cancel has the keyboard and a
+/// click on Replace Anyway at once answers nothing, and after the half second a click writes. So too
+/// after the question whether to replace another file, which the panel's late answer raised, is
+/// cancelled.
+#[test]
+fn the_question_waits_its_half_second_after_a_file_dialog_closes() {
+    let mut got = vec![];
+    for replace_asked in [false, true] {
+        let d = dir(if replace_asked { "armed-after-replace" } else { "armed-after-panel" });
+        let mut app = app();
+        let path = marked_as_opened(&mut app, &d, "opened.pdf");
+        let mut f = Frames::new(&mut app);
+        let answer = save_as_panel_waiting(&mut app, &path);
+        // Drawn past its half second while the panel shows.
+        f.next(&mut app, vec![]);
+        let wait = f.wait();
+        f.after(&mut app, wait);
+        f.next(&mut app, vec![]);
+        if replace_asked {
+            std::fs::write(path_in(&d, "other.pdf"), AS_OPENED).unwrap();
+            app.services.exists = Some(Box::new(|p: &str| Path::new(p).exists()));
+            answer.send(vec![path_in(&d, "other")]).unwrap();
+            f.next(&mut app, vec![]);
+            assert_eq!(kind(&app), Some(crate::dialogs::confirm::REPLACE), "asked whether to replace other.pdf");
+            dialogs::cancel(&mut app);
+        } else {
+            answer.send(vec![]).unwrap();
+        }
+        f.next(&mut app, vec![]);
+        let nodes = f.next(&mut app, vec![]);
+        let cancel_has_it = focused(&f) == Some(button(&nodes, "Cancel").0);
+        click(&mut f, &mut app, middle(button(&nodes, REPLACE_ANYWAY).1));
+        let at_once = (kind(&app) == Some(LOSS_QUESTION), read(&path) == AS_OPENED);
+        f.after(&mut app, wait);
+        let nodes = f.next(&mut app, vec![]);
+        // Clicked again after the half second, while it still shows.
+        let again = nodes.iter().find(|(_, n)| n.role() == Role::Button && n.label() == Some(REPLACE_ANYWAY)).map(|(_, n)| middle(n));
+        if let Some(at) = again {
+            click(&mut f, &mut app, at);
+        }
+        crate::background::wait_all(&mut app);
+        got.push((replace_asked, cancel_has_it, at_once, read(&path).starts_with(PDF_MAGIC)));
+        std::fs::remove_dir_all(d).ok();
+    }
+    assert_eq!(
+        got,
+        [(false, true, (true, true), true), (true, true, (true, true), true)],
+        "Cancel has the keyboard, nothing at once, written after the wait"
+    );
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

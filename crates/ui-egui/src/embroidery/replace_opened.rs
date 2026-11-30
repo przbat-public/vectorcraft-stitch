@@ -603,10 +603,12 @@ fn follow_its_dialog(app: &mut VectorcraftApp) {
 
 /// The question keeps the keyboard in this frame: its window is egui's modal layer, so that Tab and
 /// Shift+Tab go round its buttons and nothing behind it takes the keyboard or a click; when it first
-/// shows, what has the keyboard is kept for [`end_frame`] → whether Cancel is to take the keyboard.
-fn keep_keyboard(ui: &egui::Ui, q: &mut Pending) -> bool {
+/// shows, what has the keyboard is kept for [`end_frame`] → whether Cancel is to take the keyboard:
+/// when it shows, and when it shows again from under a file dialog (`covered` while that dialog is
+/// open, [`body`]).
+fn keep_keyboard(ui: &egui::Ui, q: &mut Pending, covered: bool) -> bool {
     ui.ctx().memory_mut(|m| m.set_modal_layer(ui.layer_id()));
-    if q.focused {
+    if q.focused || covered {
         return false;
     }
     q.focused = true;
@@ -672,10 +674,19 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> DialogAc
     ui.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { key: egui::Key::Enter, .. })));
     // Shown with nothing kept for it (the app let go of it, or another question is kept since): as
     // Cancel.
+    // Covered by a file dialog (Save As…'s panel shown off the window's thread, as on macOS and
+    // Linux, or the menu bar's Save As): not armed meanwhile, so that it waits its half second again
+    // once that dialog closes, whatever it answered, and Cancel takes the keyboard again then.
+    let covered = app.file_dialog_open();
     let id = question_id(d);
     let Some(q) = app.embroidery.replace.as_mut().filter(|q| Some(q.id) == id) else { return DialogAction::Cancel };
-    let armed = armed(ui, q);
-    let focus_cancel = keep_keyboard(ui, q);
+    if covered {
+        q.shown = None;
+        q.armed = false;
+        q.focused = false;
+    }
+    let armed = !covered && armed(ui, q);
+    let focus_cancel = keep_keyboard(ui, q, covered);
     announce(ui, &q.words.detail);
     let t = Tokens::get(ui.ctx());
     ui.label(egui::RichText::new(q.words.intro.as_str()).color(t.text));

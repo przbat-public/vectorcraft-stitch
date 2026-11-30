@@ -215,7 +215,8 @@ and to have Command-Period cancel dialogs on a Mac (FORK.md's Decisions register
   mouse button, Enter or Space held: Windows' default double-click time, and about how long
   Chromium ignores input after a sensitive prompt shows; the project owner's choice of
   2026-11-28), and again after a file dialog shown over it closes (Save As…'s panel shown off the
-  window's thread, the menu bar's Save As), whatever it answered, Cancel taking the keyboard again. Its buttons say what they do: Replace Anyway, in the destructive colour (a darker
+  window's thread, the menu bar's Save As), whatever it answered, Cancel taking the keyboard
+  again. Its buttons say what they do: Replace Anyway, in the destructive colour (a darker
   shade of the error colour, so that its white words reach WCAG 2.2's 4.5:1), writes the
   file with `acknowledgeLoss: true`; Save As… writes the route's output, with the same options,
   under a name a save panel picks; Cancel and Escape (and Command-Period on a Mac, as for every
@@ -244,12 +245,14 @@ and to have Command-Period cancel dialogs on a Mac (FORK.md's Decisions register
   question whether to replace another file that shows over it (Save As…'s panel named a file that
   exists), which stays open; `ui.dialog.set` sets none of its fields (refused in the same words),
   which are its words for `ui.inspect`'s `ui.dialog` (MCP's `inspect_ui`; what it answers is kept
-  by the app), and sets no dialog's `__parent`, so no dialog is nested under another; the question's
-  heading is drawn from the words the app keeps. It belongs to its document: closing that document
+  by the app), and sets no dialog's `__parent`, so that an agent can't nest a dialog through it
+  (`ui.paramDialog` still can: FORK.md's work list); the question's heading is drawn from the words
+  the app keeps. It belongs to its document: closing that document
   closes it, writing nothing, and its answer acts on that document, inside the folders of the
   agent's request that asked it, if one did (upstream's promise for what an agent starts), never in
   place of a confined request's own; but the format's options that Replace Anyway shows after a
-  save panel's pick write with the person's own access (FORK.md's work list). Save As… suggests "{name} copy" beside the document ("{name} copy 2" when that is the
+  save panel's pick write with the person's own access (FORK.md's work list). Save As… suggests
+  "{name} copy" beside the document ("{name} copy 2" when that is the
   file asked about), a file of the format the route writes (Export Selection's, given or taken from
   the name picked; SVGZ for an SVG given a `.svgz` name), and runs the route's own save again with
   the name picked, so that the opened file picked again asks again. The questions show one at a

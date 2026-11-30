@@ -505,7 +505,12 @@ fn focus_back_id() -> egui::Id {
     egui::Id::unique("replace-opened-focus-back")
 }
 
-/// Each frame, after the dialogs: once the question has closed, the keyboard goes back to the
+/// Each frame, after the dialogs: the question showing follows its document and its dialog (closed
+/// with its document, waiting again, first, when another dialog took its place:
+/// [`follow_its_dialog`]); a question waiting shows when nothing holds it back ([`show_waiting`]); a
+/// quit held for the questions goes on once they are answered ([`quit_once_answered`]); the yes
+/// carried into the format's options goes with that dialog, which closes with the question's
+/// document ([`drop_carried_yes`]). Once the question has closed, the keyboard goes back to the
 /// control that had it when the question showed, when no dialog is open (one shown again in its
 /// place gives it to its own first field, once egui's modal layer has gone). Not while the
 /// question's window is still egui's modal layer, as it is for a frame after it closes: the controls

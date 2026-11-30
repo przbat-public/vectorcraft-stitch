@@ -497,6 +497,12 @@ pub fn accepts_field(d: &Dialog, field: &str) -> bool {
     if field == crate::embroidery::replace_opened::PICKED {
         return false;
     }
+    // VectorCraft Stitch: nor the dialog a dialog was opened over (`PARENT`), which Cancel shows
+    // again: set by an agent, it would nest a dialog of the agent's own under another (a question in
+    // its words, or a mark that its path is the person's).
+    if field == PARENT {
+        return false;
+    }
     let spec = spec(&d.kind);
     d.fields.contains_key(field)
         || field.starts_with("__")
@@ -726,7 +732,9 @@ pub fn show(app: &mut VectorcraftApp, ctx: &egui::Context) {
     if after_panel && !ctx.input(|i| i.key_down(egui::Key::Enter) || i.key_pressed(egui::Key::Enter)) {
         d.fields.remove(AFTER_PANEL);
     }
-    let heading = (spec.heading)(&d);
+    // VectorCraft Stitch: the question before writing over the opened file is drawn in the words the
+    // app keeps for it, whatever its dialog holds (`replace_opened::heading`).
+    let heading = crate::embroidery::replace_opened::heading(app, &d).unwrap_or_else(|| (spec.heading)(&d));
     let revolves = revolve_gizmo::active(&d);
     if revolves {
         revolve_gizmo::show(app, ctx, &mut d);

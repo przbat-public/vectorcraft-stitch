@@ -331,6 +331,16 @@ fn show(app: &mut VectorcraftApp, q: Pending) {
     app.embroidery.replace = Some(q);
 }
 
+/// The heading question dialog `d` is drawn with: the words the app keeps for the question it shows
+/// ([`Pending::words`]), as the rest of its body is, never the dialog's own `message`, which a dialog
+/// carried under another could hold (`dialogs::show`, marked); none for a question the app no longer
+/// keeps, which closes as Cancel → `None` for any other kind of dialog.
+pub(crate) fn heading(app: &VectorcraftApp, d: &Dialog) -> Option<String> {
+    let id = question_id(d);
+    let words = app.embroidery.replace.as_ref().filter(|q| Some(q.id) == id).map(|q| q.words.message.clone());
+    (d.kind == KIND).then(|| words.unwrap_or_default())
+}
+
 /// The id of the question dialog `d` shows, if it is one ([`ID`]).
 fn question_id(d: &Dialog) -> Option<u64> {
     (d.kind == KIND).then(|| d.fields.get(ID).and_then(Value::as_u64)).flatten()

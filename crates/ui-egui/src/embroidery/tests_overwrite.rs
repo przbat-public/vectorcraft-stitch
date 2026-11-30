@@ -1731,6 +1731,42 @@ fn the_carried_yes_goes_with_its_dialog() {
     assert_eq!(got, [(false, true, asked.clone(), true), (true, true, asked, true)], "the yes gone, asked again, nothing written");
 }
 
+/// An agent can't nest a dialog: `ui.dialog.set` of `__parent` is refused, on any dialog, as the
+/// pick's mark is, so that no agent puts a dialog of its own words under another.
+#[test]
+fn an_agent_cant_set_a_dialogs_parent() {
+    let (mut app, tx) = controlled();
+    app.ui.dialog = Some(Dialog::new("someForm", json!({"name": "x"})));
+    let forged = json!({"kind": LOSS_QUESTION, "fields": {"message": "x"}});
+    let r = request(&mut app, &tx, "ui.dialog.set", json!({"field": "__parent", "value": forged}));
+    let nested = app.ui.dialog.as_ref().is_some_and(|d| d.fields.contains_key("__parent"));
+    assert_eq!((r["ok"].as_bool(), nested), (Some(false), false), "{r}");
+}
+
+/// The question shown again from another dialog's parent is drawn in the words the app keeps for it:
+/// a dialog holding a question dialog whose heading isn't the question's (as an agent's command could
+/// make one) cancelled, the question shows the app's heading.
+#[test]
+fn the_question_shown_again_has_the_apps_heading() {
+    let d = dir("forged-heading");
+    let mut app = app();
+    let path = marked_as_opened(&mut app, &d, "opened.pdf");
+    let mut f = Frames::new(&mut app);
+    assert_eq!(app.run("file.export.pdf", json!({"path": path})).unwrap()["pending"], LOSS_QUESTION);
+    f.next(&mut app, vec![]);
+    let mut forged = app.ui.dialog.clone().unwrap();
+    forged.fields.insert("message".into(), json!("Nothing is lost"));
+    let over = json!({"name": "x", "__parent": serde_json::to_value(&forged).unwrap()});
+    app.ui.dialog = Some(Dialog::new("someForm", over));
+    f.next(&mut app, vec![]);
+    dialogs::cancel(&mut app);
+    f.next(&mut app, vec![]);
+    let nodes = f.next(&mut app, vec![]);
+    let label = nodes.iter().find(|(_, n)| n.role() == Role::AlertDialog).and_then(|(_, n)| n.label().map(str::to_string));
+    assert_eq!(label, Some(heading("opened.pdf")), "the app's heading");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// The question waits half a second before its buttons answer (the project owner's choice): a
 /// click on Replace Anyway 0.4 s after it shows answers nothing; one after the half second writes.
 #[test]

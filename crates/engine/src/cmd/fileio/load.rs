@@ -31,6 +31,9 @@ pub struct Loaded {
     pub editing_data: bool,
     /// Whether the native source declared a PDF; other formats carry no native save preference.
     pub native_pdf_compatible: Option<bool>,
+    /// VectorCraft Stitch: what reading a PDF, `.ai` or `.ait` in part left out of it, a note for
+    /// each ([`LoadOptions::left_out`]), which writing over the file loses.
+    pub left_out: Vec<&'static str>,
 }
 
 impl Loaded {
@@ -353,6 +356,8 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
     let mut preview_only = false;
     let mut editing_data = false;
     let mut native_pdf_compatible = None;
+    // VectorCraft Stitch: what reading the file in part leaves out (`Loaded::left_out`).
+    let mut left_out = vec![];
     let (mut doc, mut warnings, restored) = match format.id {
         // EPS, .ps and PostScript .ai: the document our EPS files carry, else the PostScript read.
         _ if matches!(format.id, "eps" | "ps") || vectorcraft_pdf::is_postscript(bytes) => {
@@ -380,6 +385,15 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
             // The file is read and checked once, for the document it carries, its pages, the
             // editor's copy and its File Info.
             let opened = vectorcraft_pdf::open_pdf(bytes, opts.password.as_deref());
+            // VectorCraft Stitch: a range naming every page leaves none out, and a password given
+            // for a file that isn't encrypted protects nothing. A file that didn't open keeps the
+            // range's note: its pages aren't known. The VectorCraft document the file carries is
+            // read only when no pages are given (below): any range leaves it out.
+            if opts.is_partial() {
+                let every = opened.as_ref().map_or(opts.pages.is_none(), |o| every_page(o.page_count(), opts));
+                let carries = opened.as_ref().is_ok_and(|o| o.editing().is_some());
+                left_out = opts.left_out(every, opts.password.is_some() && vectorcraft_pdf::is_encrypted(bytes), carries);
+            }
             // Saved with Preserve Editing: the document it carries, unless some pages are picked.
             let editing = (opts.pages.is_none() && opts.native)
                 .then(|| opened.as_ref().ok().and_then(|o| o.editing()))
@@ -454,6 +468,11 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
                     Err(e) => without_pdf_part(bytes, opts, &e).inspect(|_| editing_data = true).ok_or(e),
                 }
             })?;
+            // VectorCraft Stitch: the VectorCraft document restored whole takes neither the box nor the
+            // layers asked for, so nothing of them is left out.
+            if read.2 {
+                left_out.retain(|n| ![super::pdfimport::OUTSIDE_THE_BOX_NOTE, super::pdfimport::LAYERS_LEFT_OUT_NOTE].contains(n));
+            }
             // The File Info of a file read from its pages or its editing copy.
             if !read.2 {
                 file_info = opened.as_ref().ok().map(|o| o.file_info());
@@ -519,7 +538,8 @@ pub fn load_with(name: &str, bytes: &[u8], opts: &LoadOptions) -> Result<Loaded>
         doc.title = title;
     }
     warnings.extend(doc.images.values().filter_map(|b| size_note(&b.bytes)));
-    Ok(Loaded { doc, format, warnings, restored, converted, preview_only, editing_data, native_pdf_compatible })
+    // VectorCraft Stitch: and what it left out.
+    Ok(Loaded { doc, format, warnings, restored, converted, preview_only, editing_data, native_pdf_compatible, left_out })
 }
 
 /// Import SVG text, reading the files its images link to (relative links from `folder`, the SVG's
@@ -619,7 +639,8 @@ pub fn open_template(s: &mut Session, name: &str, bytes: &[u8], path: Option<&st
 /// Make a loaded file the new active document; `links` is what became of its linked files, and
 /// `opts` are the options it was read with.
 fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<String>, opts: &LoadOptions, as_template: bool) -> Result<Value> {
-    let Loaded { mut doc, format, warnings, restored, converted, native_pdf_compatible, .. } = loaded.with_grid_prefs(&s.prefs);
+    // VectorCraft Stitch: and what reading it in part left out.
+    let Loaded { mut doc, format, warnings, restored, converted, native_pdf_compatible, left_out, .. } = loaded.with_grid_prefs(&s.prefs);
     // EPS now has an ordinary Save path. Its preview, partial-program and damaged-editing
     // fallbacks must ask before overwriting the richer source they could not fully read.
     let mut losses: Vec<String> = warnings
@@ -640,7 +661,6 @@ fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<St
     if let Some(note) = super::embroidery::not_written_loss(format.id) {
         losses.insert(0, note.to_string());
     }
-    let source_path = path.clone().filter(|_| !losses.is_empty());
     // A template (saved by Save as Template, or an .ait/.vctemplate file) opens as a new untitled
     // document.
     let template = as_template || doc.template || matches!(format.id, "ait" | "template");
@@ -659,6 +679,18 @@ fn open_loaded(s: &mut Session, loaded: Loaded, links: Resolved, path: Option<St
     let partial = format.id == "pdf" && opts.is_partial();
     let lossy_ai = format.id == "ai" && !restored;
     let read_from = path.clone();
+    // VectorCraft Stitch: what a PDF, `.ai` or `.ait` opened in part, or a `.ai` or `.ait` another
+    // app wrote, left out is lost by writing over the file as well (Save doesn't, below), so it is
+    // said with the other losses and every route that writes there asks first, or is refused (the
+    // project owner's choices, 2026-11-28). A `.ai`'s note that its editor's private data wasn't
+    // read already says so.
+    losses.extend(left_out.into_iter().map(str::to_string));
+    let other_app = matches!(format.id, "ai" | "ait") && !restored;
+    if other_app && !losses.iter().any(|n| n == vectorcraft_pdf::OFF_ARTBOARD_NOTE) {
+        losses.push(super::pdfimport::OTHER_APP_AI_NOTE.to_string());
+    }
+    // VectorCraft Stitch: once every loss is known.
+    let source_path = read_from.clone().filter(|_| !losses.is_empty());
     let path = path.filter(|_| !template && !partial && !lossy_ai && SAVE_FORMATS.contains(&format.id));
     let saves_back = path.is_some();
     let converted = saves_back && converted && s.prefs.append_converted;
@@ -961,25 +993,69 @@ fn is_loss(note: &str) -> bool {
 /// it left something out (hidden text, art or layers), or when VectorCraft can't write that file
 /// again as it is (a SEW's or HUS's own format, which isn't written), unless `p` has
 /// `acknowledgeLoss: true`. Another name keeps the original file, with all it has.
-pub(crate) fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &Value, cmd: &str) -> Result<()> {
-    let Some(losses) = overwrite_losses(st, target, p) else { return Ok(()) };
+// VectorCraft Stitch: public, so that the interface's routes that write a command's bytes
+// themselves refuse an agent's request in these words too (`ui-egui`'s `ask_or_refuse_losing`).
+pub fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &Value, cmd: &str) -> Result<()> {
+    match overwrite_losses(st, target, p) {
+        Some(losses) => Err(lossy_overwrite(target, losses, cmd)),
+        None => Ok(()),
+    }
+}
+
+/// VectorCraft Stitch: the file a document was opened from and what opening it left out, while there
+/// is something: what writing over that file loses for good, kept for a write that names its files
+/// apart from the session (a save on a thread of its own, an export encoded in the background), so
+/// that every file it writes is checked before the first is written.
+#[derive(Clone, Debug)]
+pub struct OpenedLosses {
+    source: String,
+    losses: Vec<String>,
+}
+
+impl OpenedLosses {
+    /// For document `st`, unless `p` says `acknowledgeLoss: true`.
+    pub fn of(st: &crate::DocState, p: &Value) -> Option<Self> {
+        let source = st.imported_from.clone().filter(|_| !st.import_losses.is_empty() && !bool_or(p, "acknowledgeLoss", false))?;
+        Some(Self { source, losses: st.import_losses.clone() })
+    }
+
+    /// What opening the file left out.
+    pub fn losses(&self) -> &[String] {
+        &self.losses
+    }
+
+    /// Does writing `target` lose them: does it name that file?
+    pub fn lost_by(&self, target: &str) -> bool {
+        same_file(&self.source, target)
+    }
+
+    /// Writing `target` for command `cmd`: refused when it names that file, in the words of
+    /// [`check_not_lossy_overwrite`].
+    pub fn check(&self, target: &str, cmd: &str) -> Result<()> {
+        if self.lost_by(target) { Err(lossy_overwrite(target, &self.losses, cmd)) } else { Ok(()) }
+    }
+}
+
+/// The refusal of writing `target`, the file a document was read from, which loses `losses`.
+// VectorCraft Stitch: apart from the check, for [`OpenedLosses`] too.
+fn lossy_overwrite(target: &str, losses: &[String], cmd: &str) -> crate::EngineError {
     let what = losses_summary(losses);
     // VectorCraft Stitch: a file of a format VectorCraft reads but doesn't write (SEW, HUS) can't
     // be written again as it is, whatever reading it left out (often nothing), and is said so.
     if losses.iter().any(|n| n == super::embroidery::NOT_WRITTEN_NOTE) {
-        return Err(bad(
+        return bad(
             cmd,
             format!(
                 "{target} is the file this document was read from, and VectorCraft can't write it again as it is ({what}): writing over it would lose it for good. Write another file instead, or pass acknowledgeLoss: true to replace it anyway"
             ),
-        ));
+        );
     }
-    Err(bad(
+    bad(
         cmd,
         format!(
             "{target} is the file this document was read from, and reading it left things out ({what}): writing over it would lose them for good. Write another file instead, or pass acknowledgeLoss: true to replace it anyway"
         ),
-    ))
+    )
 }
 
 /// What writing the file `target` for document `st` would lose for good: the notes of what reading
@@ -988,6 +1064,18 @@ pub(crate) fn check_not_lossy_overwrite(st: &crate::DocState, target: &str, p: &
 pub fn overwrite_losses<'a>(st: &'a crate::DocState, target: &str, p: &Value) -> Option<&'a [String]> {
     let source = st.imported_from.as_deref().filter(|_| !st.import_losses.is_empty())?;
     (!bool_or(p, "acknowledgeLoss", false) && same_file(source, target)).then_some(st.import_losses.as_slice())
+}
+
+/// VectorCraft Stitch: `document.overwriteLosses {path}`, [`overwrite_losses`] as data for callers
+/// that check before they write: whether writing `path` loses something for good, every note of
+/// what (the refusal quotes three and how many more), and the file the document was opened from
+/// when opening it left something out (else null). Reads and writes nothing.
+pub(super) fn overwrite_losses_of(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "document.overwriteLosses";
+    let path = str_param(p, "path").ok_or_else(|| bad(CMD, "path is required: the file a write would go to"))?;
+    let st = s.active().ok_or(EngineError::NoDocument)?;
+    let losses = overwrite_losses(st, path, &json!({})).unwrap_or_default();
+    Ok(json!({ "loses": !losses.is_empty(), "losses": losses, "openedFrom": st.imported_from }))
 }
 
 /// Up to three of `losses`, quoted, and how many more.

@@ -46,7 +46,12 @@ fn body(app: &mut VectorcraftApp, ui: &mut egui::Ui, d: &mut Dialog) -> bool {
 
 /// Write the text file (the command runs first, so a bad option keeps the dialog open).
 fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
-    let path = io::save_command_output(app, "document.export", "txt", form::params(d))?;
-    app.ui.dialog = None;
-    Ok(json!({ "path": path }))
+    // VectorCraft Stitch: a path Export As's panel picked stays the person's pick.
+    let r = crate::embroidery::replace_opened::with_picked(app, d, |app| io::save_command_output(app, "document.export", "txt", form::params(d)))?;
+    // VectorCraft Stitch: a question the write asked (replace the file the document was opened
+    // from?) stays open, as Save PDF's does.
+    if app.ui.dialog.as_ref().is_some_and(|o| o.kind == KIND) {
+        app.ui.dialog = None;
+    }
+    Ok(r)
 }

@@ -128,7 +128,11 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         return Ok(json!({ "remembered": true }));
     }
     let r = save(app, p)?;
-    app.ui.dialog = None;
+    // VectorCraft Stitch: a question the write asked (replace the file the document was opened
+    // from?) stays open, as Save PDF's does.
+    if app.ui.dialog.as_ref().is_some_and(|o| o.kind == KIND) {
+        app.ui.dialog = None;
+    }
     Ok(r)
 }
 
@@ -155,7 +159,25 @@ pub(crate) fn save(app: &mut VectorcraftApp, mut p: Value) -> Result<Value, Stri
         return Ok(json!({ "files": names, "bytes": r["bytes"], "warnings": r["warnings"] }));
     }
     let ext = if s.output == WebOutput::Html { "html" } else { s.format.ext() };
-    let path = io::target_path(app, path, ext)?;
+    // VectorCraft Stitch: whether the save panel picks the path: the person chose it then.
+    let from_panel = path.is_none();
+    let path = crate::embroidery::replace_opened::picking(app, |app| io::target_path(app, path, ext))?;
+    if from_panel && let Some(o) = p.as_object_mut() {
+        o.remove("acknowledgeLoss");
+    }
+    // VectorCraft Stitch: the file this export writes under the name it was given (the lone image
+    // at `path`, or the HTML page beside it: `webexport::named_file`) not over the file the document
+    // was opened from when that loses something, unasked: the person is asked when they chose the
+    // path, the question's Replace Anyway running `file.saveForWeb` again with `acknowledgeLoss`
+    // (which `document.exportForWeb` reads; the page's own path, given then, names the same files),
+    // and an agent that gave the path is refused. The engine checks every file it writes, the
+    // images under `images/` too.
+    let named = webexport::named_file(app.session.active().ok_or("no document")?, &s, &path)?;
+    if let Some(target) = named
+        && let Some(r) = io::ask_or_refuse_losing(app, &target, ext, "file.saveForWeb", &p, from_panel)?
+    {
+        return Ok(r);
+    }
     if let Some(o) = p.as_object_mut() {
         o.insert("path".into(), json!(path));
     }

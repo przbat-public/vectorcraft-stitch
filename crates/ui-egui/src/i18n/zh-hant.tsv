@@ -7257,3 +7257,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	即時物件：請在「數位化影像…」中編輯（物件 › 影像描圖）
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	這會超過 {count} 項區域變更，一個設計最多只能有這麼多
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	未寫入任何內容：「{name}」維持原樣。
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	取代「{name}」會永久遺失以下內容
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	仍要取代
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	開啟時略過了 VectorCraft 尚無法讀取的以下內容：
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft 無法按原樣再次寫入此檔案：
+embroidery	Save As… keeps the file as it is.	「另存新檔…」會保留檔案原樣。
+	Losses When Replacing the Opened File	取代已開啟檔案的損失
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	開啟時略過了以下內容：
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	開啟時略過了{what}，取代該檔案會永久遺失這些內容。若要保留，請以其他名稱儲存。
+@msg	the pages not opened	未開啟的頁面
+@msg	what lies outside the box it was opened to	開啟時所用框之外的內容
+@msg	its password protection, which a file written over it doesn't keep	密碼保護（覆寫的檔案不會保留）
+@msg	its layers, and the art in those that were off	其圖層，以及已關閉圖層中的圖稿
+@msg	the VectorCraft document it carries	其中包含的 VectorCraft 文件
+@msg	what the app that wrote it keeps in it for itself	寫入該檔案的 App 為自身保存在其中的內容
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	只有鍵盤前的人才能回答這個問題；代理程式只能取消它

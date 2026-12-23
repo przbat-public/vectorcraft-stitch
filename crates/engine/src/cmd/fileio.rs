@@ -69,7 +69,10 @@ pub(crate) use encode::{anti_alias, background, with_single_artboard};
 pub(crate) use export::with_artboard_fills;
 pub(crate) use export::{export_crop, isolated};
 pub use export::{export_doc, export_source};
-pub(crate) use load::check_not_lossy_overwrite;
+// VectorCraft Stitch: public, for the interface's routes that write a command's bytes themselves.
+pub use load::check_not_lossy_overwrite;
+// VectorCraft Stitch: the opened file's losses, for writes that name their files apart from the session.
+pub use load::OpenedLosses;
 use load::err;
 pub(crate) use load::import_svg;
 pub(crate) use load::is_placeholder;
@@ -86,6 +89,11 @@ pub(crate) use mesh3d::{mesh_file_names, mesh_files};
 pub use naming::{NameParts as FileNameParts, parse_date as parse_file_date, render as render_file_name};
 pub(crate) use native::preview_png;
 pub use native::with_compression_pref;
+// VectorCraft Stitch: the notes of what a PDF opened in part, or a .ai or .ait another app wrote,
+// left out.
+pub use pdfimport::{
+    LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE, OPENED_IN_PART_NOTES, OTHER_APP_AI_NOTE, OUTSIDE_THE_BOX_NOTE, PAGES_NOT_OPENED_NOTE, PASSWORD_NOTE,
+};
 pub use pdfimport::{LoadOptions, page_document};
 pub(crate) use save::job_for;
 pub(crate) use save::save as save_document;

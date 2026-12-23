@@ -45,7 +45,15 @@ pub(super) const MESSAGE_SPEC: DialogSpec = DialogSpec { ok: None, ..SPEC };
 /// the app gave it an extension ([`ask_replace`]). Fields: `message`, `detail`, `path` (the file).
 pub const REPLACE: &str = "replaceFile";
 
-pub(super) const REPLACE_SPEC: DialogSpec = DialogSpec { confirm: |app, d| crate::picks::replace(app, &d.str("path")), ..SPEC };
+pub(super) const REPLACE_SPEC: DialogSpec = DialogSpec {
+    // VectorCraft Stitch: over the question before writing over the opened file, only the person
+    // answers it, as the question itself (`replace_opened::refused_over_question`).
+    confirm: |app, d| match crate::embroidery::replace_opened::refused_over_question(app, d) {
+        Some(refusal) => Err(refusal),
+        None => crate::picks::replace(app, &d.str("path")),
+    },
+    ..SPEC
+};
 
 /// Ask whether to replace the file at `path`, which the name `typed` in a save panel became when
 /// the app gave it an extension, over the dialog open now (Cancel shows it again). OK runs
@@ -80,7 +88,9 @@ pub fn tell(app: &mut VectorcraftApp, message: &str, detail: &str) {
 }
 
 /// Show the next message that waited for a dialog to close (each frame).
-pub(super) fn show_waiting(app: &mut VectorcraftApp) {
+// VectorCraft Stitch: and at once when an options dialog closes after its write
+// (`embroidery::replace_opened::writing_from`).
+pub(crate) fn show_waiting(app: &mut VectorcraftApp) {
     if app.ui.dialog.is_none() && !app.ui.told.is_empty() {
         app.ui.dialog = Some(app.ui.told.remove(0));
     }

@@ -669,6 +669,26 @@ fn the_search_field_takes_the_focus_on_open_and_on_cmd_f() {
     assert!(a.ui.dialog.is_some());
 }
 
+/// VectorCraft Stitch: on a Mac, Command-Period in the search field with text clears it, as Escape
+/// does, and keeps the dialog open; in the empty field it closes the dialog.
+#[test]
+fn command_period_clears_the_search_then_closes_the_dialog_on_a_mac() {
+    let mut a = app();
+    open(&mut a, None);
+    let ctx = egui::Context::default();
+    ctx.set_os(egui::os::OperatingSystem::Mac);
+    crate::theme::install_fonts(&ctx);
+    search_frame(&mut a, &ctx, vec![]);
+    search_frame(&mut a, &ctx, vec![]);
+    search_frame(&mut a, &ctx, vec![egui::Event::Text("grid".into())]);
+    let command = egui::Modifiers { mac_cmd: true, command: true, ..Default::default() };
+    search_frame(&mut a, &ctx, key_press(egui::Key::Period, command));
+    let first = (a.ui.dialog.is_some(), search_text(&a));
+    search_frame(&mut a, &ctx, vec![]);
+    search_frame(&mut a, &ctx, key_press(egui::Key::Period, command));
+    assert_eq!((first, a.ui.dialog.is_some()), ((true, String::new()), false), "cleared, then closed");
+}
+
 /// Escape in the search field with text clears it and keeps the dialog open with the field
 /// focused; Escape in the empty field closes the dialog.
 #[test]

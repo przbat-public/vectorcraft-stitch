@@ -80,6 +80,8 @@ impl Action {
     /// The included steps as `command.batch` takes them. A recorded `command.batch` step (an action
     /// played, or a panel operation that runs as one batch, while recording) gives its own steps,
     /// since batches do not nest.
+    // VectorCraft Stitch: without a yes a step was saved with (`acknowledgeLoss`), from a set file
+    // or the preferences: every playback and Batch… play these.
     pub(crate) fn included_commands(&self) -> Vec<Value> {
         self.steps
             .iter()
@@ -88,6 +90,13 @@ impl Action {
             .flat_map(|(_, (command, params))| match params.get("commands").and_then(Value::as_array) {
                 Some(steps) if command == "command.batch" => steps.clone(),
                 _ => vec![json!({"command": command, "params": params})],
+            })
+            .map(|mut step| {
+                let id = step.get("command").and_then(Value::as_str).unwrap_or_default().to_string();
+                if let Some(p) = step.get_mut("params") {
+                    vectorcraft_engine::strip_answers(&id, p);
+                }
+                step
             })
             .collect()
     }

@@ -4,6 +4,9 @@ use super::slots::{recent_slot, saved_selection_name, saved_selection_slot, save
 use super::state::{checked, selected_image};
 use super::ui_commands::UI_COMMANDS;
 use super::{Brightness, Face, SaveMode, Value, VectorcraftApp, io, json, next_zoom};
+// VectorCraft Stitch: a save panel's pick that the question before writing over the opened file
+// follows (Export As PNG…'s, at PNG Options' OK).
+use crate::embroidery::replace_opened::picking;
 
 /// Canonical panel id for `window.panel`: a dock tab's or an icon panel's id or display label,
 /// matched case-insensitively (`"Layers"`, `"swatches"`, `"Color Guide"`), or a library panel's id
@@ -130,9 +133,9 @@ fn run_ui_part1(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result<
         "file.saveAs" => io::save(app, SaveMode::SaveAs, p, true),
         "file.saveCopy" => io::save(app, SaveMode::Copy, p, true),
         "file.saveAsTemplate" => io::save(app, SaveMode::Template, p, true),
-        "document.exportSelection" => {
-            io::save_command_output(app, id, "png", if p.is_object() { p.clone() } else { json!({}) }).map(|p| json!({"path": p}))
-        }
+        // VectorCraft Stitch: `{path}`, or `{pending}` while the question before writing over the
+        // opened file asks.
+        "document.exportSelection" => io::save_command_output(app, id, "png", if p.is_object() { p.clone() } else { json!({}) }),
         // Bytes sent by an agent go straight to the engine; a path or nothing opens it here.
         "file.newFromTemplate" if p.get("dataBase64").is_none() => io::new_from_template(app, s("path")),
         "file.revert" if p.get("confirmed").and_then(Value::as_bool) != Some(true) => io::ask_revert(app),
@@ -181,9 +184,14 @@ fn run_ui_part2(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result<
             Ok(Value::Null)
         }
         "file.exportForScreens" => io::export_for_screens(app, p.clone()),
-        "file.export.png" if s("path").is_none() => io::target_path(app, None, "png").and_then(|path| {
+        "file.export.png" if s("path").is_none() => picking(app, |app| io::target_path(app, None, "png")).and_then(|path| {
             let f = vectorcraft_engine::cmd::fileio::format("png").ok_or("no PNG encoder")?;
             let mut params = if p.is_object() { p.clone() } else { json!({}) };
+            // VectorCraft Stitch: the person picked the file, and is asked about it: a request's
+            // acknowledgeLoss goes.
+            if let Some(o) = params.as_object_mut() {
+                o.remove("acknowledgeLoss");
+            }
             params["format"] = json!("png");
             params["path"] = json!(path);
             // No artboard named: the artboard in use rather than the first (#5502), or each one the
@@ -874,7 +882,9 @@ fn run_ui_part11(app: &mut VectorcraftApp, id: &str, p: &Value) -> Option<Result
         "ui.pdfPresetDialog" => crate::dialogs::open_pdf_preset(app, p),
         // Save for Office Documents…: its dialog; with options, pick the file (or write `path`).
         "document.exportForOffice" if p.as_object().is_none_or(|o| o.is_empty()) => crate::dialogs::office_export::open(app),
-        "document.exportForOffice" => io::save_command_output(app, id, "png", p.clone()).map(|path| json!({ "path": path })),
+        // VectorCraft Stitch: `{path}`, or `{pending}` while the question before writing over the
+        // opened file asks.
+        "document.exportForOffice" => io::save_command_output(app, id, "png", p.clone()),
         "ui.dxfOptionsDialog" if app.session.active().is_none() => Err("no document".into()),
         "ui.dxfOptionsDialog" => {
             crate::dialogs::dxf_options::open(app, p);

@@ -49,6 +49,40 @@ mod text_placement;
 mod textstroke;
 mod webview;
 
+/// VectorCraft Stitch: a PDF of one catalog whose cross-reference table is followed by `trailer`.
+fn with_trailer(trailer: &str) -> Vec<u8> {
+    let mut pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n".to_vec();
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 2\n0000000000 65535 f \n0000000009 00000 n \ntrailer\n{trailer}\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+    pdf
+}
+
+/// VectorCraft Stitch: whether a PDF is encrypted is read from its last trailer, a classic one or a
+/// cross-reference stream's, the last after an incremental update; an `/Encrypt` elsewhere (in a
+/// content stream) doesn't count.
+#[test]
+fn whether_a_pdf_is_encrypted_is_read_from_its_last_trailer() {
+    let classic = with_trailer("<< /Size 2 /Root 1 0 R /Encrypt 3 0 R >>");
+    let plain = with_trailer("<< /Size 2 /Root 1 0 R >>");
+    let mut stream = b"%PDF-1.5\n1 0 obj << /Type /Catalog >> endobj\n".to_vec();
+    let at = stream.len();
+    let xref_stream = format!(
+        "2 0 obj << /Type /XRef /Size 3 /Root 1 0 R /Encrypt 3 0 R /W [1 1 1] /Length 0 >>\nstream\n\nendstream\nendobj\nstartxref\n{at}\n%%EOF\n"
+    );
+    stream.extend_from_slice(xref_stream.as_bytes());
+    let mut updated = plain.clone();
+    let xref = updated.len();
+    updated.extend_from_slice(
+        format!("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 2 /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes(),
+    );
+    let mut content =
+        b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n2 0 obj << /Length 15 >>\nstream\n/Encrypt 3 0 R\nendstream\nendobj\n".to_vec();
+    let xref = content.len();
+    content.extend_from_slice(format!("xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 3 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+    let found = [&classic, &stream, &updated, &plain, &content].map(|p| crate::is_encrypted(p));
+    assert_eq!(found, [true, true, true, false, false], "classic, stream, updated, plain, in a content stream");
+}
+
 fn doc(w: f64, h: f64) -> Document {
     Document::new(w, h)
 }

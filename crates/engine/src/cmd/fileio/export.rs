@@ -60,6 +60,9 @@ pub(super) fn export(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(path) = path {
         super::check_not_lossy_overwrite(s.doc()?, path, p, "document.export")?;
     }
+    // VectorCraft Stitch: and every file the export writes (one per artboard beside it, the images
+    // it links to), once they are named, before the first is written.
+    let opened = path.and_then(|_| s.doc().ok().and_then(|st| super::OpenedLosses::of(st, p)));
     let expanded = expand_presets(s, "document.export", p)?;
     let p = with_black_output(s, &expanded);
     let (doc, display_doc_title) = source(s, f, &p, "document.export")?;
@@ -71,6 +74,11 @@ pub(super) fn export(s: &mut Session, p: &Value) -> Result<Value> {
         o.insert("_displayDocTitle".into(), json!(display_doc_title));
     }
     let enc = encode_all(doc, f.id, &q)?;
+    if let (Some(path), Some(opened)) = (path, &opened) {
+        for (name, _) in enc.named(doc, path) {
+            opened.check(&name, "document.export")?;
+        }
+    }
     write_encoded(path, &default_name(doc, f.extensions[0]), doc, &enc, json!({ "format": f.id, "warnings": enc.warnings }))
 }
 

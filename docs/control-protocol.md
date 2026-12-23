@@ -1,6 +1,6 @@
 # Control protocol
 
-> **Last updated:** 2026-10-31 · **Change:** (VectorCraft Stitch) the Embroidery panel's Stitches tab in `ui.embroideryPanel` and `ui.inspect`; previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
+> **Last updated:** 2026-11-30 · **Change:** (VectorCraft Stitch) `ui.dialog.set` refusing a dialog's `__parent`, and the `replaceFile` question over the question refusing an agent's OK, in the fork's paragraph; previously: (VectorCraft Stitch) the question before writing over the opened file read through `ui.inspect`, `ui.dialog.set` on it refused in the answer's words, and a reply's `waiting: true` when it waits its turn, in the fork's paragraph; previously: (VectorCraft Stitch) the question before writing over the opened file (`replaceOpenedFile`), what an agent can do with it, and `document.overwriteLosses`, in the fork's paragraph; previously: (VectorCraft Stitch) the Embroidery panel's Stitches tab in `ui.embroideryPanel` and `ui.inspect`; previously: Confining file access refuses a `:` in a name after the drive on Windows, an NTFS alternate data stream such as `x.svg:evil` (#3604); previously: Object → Expand… dimmed while the selection has an appearance Expand Appearance expands (`object.expand.info`'s `appearance`, #3089); previously: brush library panels (`window.brushLibrary`, `window.brushLibrary.other`, `ui.saveBrushLibrary`); previously: Transform Each opens on the values it was last confirmed with; its Copy button confirms with `copy: true` (#1732); previously: panel docking on craft-ui's layout: `ui.docking`, the parameters of `window.panel.float` and `window.panel.dock`; previously: `ui.screenshot`'s 64 MiB inline-PNG cap and its path-plus-data downgrade; symbol library panels (`window.symbolLibrary`, `window.symbolLibrary.other`, `ui.saveSymbolLibrary`); synthetic input budgets (#1709); bounded transport waits (#1726).
 
 `vectorcraft --control <port>` listens on `127.0.0.1:<port>` (loopback only). The port must be a number
 from 1 to 65535 (`--control=<port>` works too), given once; otherwise the app prints an error and exits
@@ -488,7 +488,17 @@ active document's stitch view on or off (`view.stitchPreview`). `ui.screenshot` 
 the document as it is is waiting or under way or its stitches are being drawn, for them (at most 5 s more).
 `ui.render {stitchPreview: true}` draws the artboard's embroidery stitches instead of its art, as the stitch preview
 and `embroidery.render` draw them, marked as the document's stitch view marks them (jumps and cuts, needle points),
-without stitch editing's look.
+without stitch editing's look. Writing over the file the document was opened from, when that loses something (an
+opened SEW's or HUS's own format, or anything opening left out), asks the person in a dialog of its own,
+`replaceOpenedFile`, in place of the `replaceFile` question a save or an export raises otherwise: it is the person's
+alone, so an agent can only cancel it (`ui.dialog.cancel`), its `ui.dialog.confirm` is refused and leaves it open,
+and `ui.dialog.set` sets none of its fields, refused in the same words (`ui.inspect`'s `ui.dialog` reads its words), nor
+any dialog's `__parent`; the `replaceFile` question shown over it refuses an agent's `ui.dialog.confirm` too. The
+questions show one at a time: a request whose question waits behind another, an open dialog or a file dialog answers
+`{pending: "replaceOpenedFile", waiting: true}`, the open dialog then not being the question. The routes that write their own bytes
+and Save for Web refuse an agent that gave that path in the engine's own words instead, and
+`engine.execute document.overwriteLosses {path}` says, without writing, whether a write there loses something
+([embroidery.md](embroidery.md) › Which ways of writing check).
 
 `window.panel {panel: "embroidery"}` shows the Embroidery panel, the first time docked as the
 last tab beside Properties, Layers and Libraries (the dock turns into the shared layout then), after that where it
@@ -1152,6 +1162,9 @@ hidden tab (whose frames the browser pauses) answers when it is shown again.
 
 | Date | Change | Summary |
 |---|---|---|
+| 2026-11-30 | minor | (VectorCraft Stitch) The fork's paragraph: `ui.dialog.set` refuses a dialog's `__parent`, and the `replaceFile` question shown over the question before writing over the opened file refuses an agent's `ui.dialog.confirm`. |
+| 2026-11-29 | minor | (VectorCraft Stitch) The fork's paragraph: the question's words are read through `ui.inspect` (`ui.dialog`), `ui.dialog.set` on it is refused in the words that refuse an agent's answer, and the questions show one at a time, a request whose question waits its turn answering `{pending: "replaceOpenedFile", waiting: true}`. |
+| 2026-11-28 | minor | (VectorCraft Stitch) The fork's paragraph: the question before writing over the file the document was opened from (`replaceOpenedFile`), which an agent can only cancel, the routes that refuse an agent instead, and `document.overwriteLosses`. |
 | 2026-10-31 | minor | Confining file access: on Windows a `:` in a name after the drive (an NTFS alternate data stream) is refused with the device names (#3604). |
 | 2026-10-25 | minor | Panel docking on craft-ui's layout: `ui.docking`, the floating and dock parameters, native floating windows. |
 | 2026-10-24 | minor | Documented the brush library panel commands (`window.brushLibrary`, `.other`, `ui.saveBrushLibrary`, `window.userBrushLibrary1`…`10`). |

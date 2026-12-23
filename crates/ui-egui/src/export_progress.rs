@@ -137,7 +137,8 @@ pub fn window(ctx: &egui::Context, id: &str, heading: &str, body: impl FnOnce(&m
             }
         });
     });
-    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+    // VectorCraft Stitch: on a Mac, Command-Period too, as Escape (`embroidery::command_period`).
+    if ctx.input(|i| i.key_pressed(egui::Key::Escape)) || crate::embroidery::command_period(ctx) {
         pressed = Some(Pressed::Cancel);
     }
     pressed

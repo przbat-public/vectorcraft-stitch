@@ -837,6 +837,8 @@ pub fn jobs(s: &mut Session, store: &Arc<dyn RecoveryStore>) -> Result<(Vec<Reco
             folder: None,
             modified: None,
             notes: Vec::new(),
+            // VectorCraft Stitch: a recovery copy goes to the recovery folder, never over the opened file.
+            acknowledged: false,
         };
         let save = fileio::job_for(s, st, plan)?;
         let meta = Meta {

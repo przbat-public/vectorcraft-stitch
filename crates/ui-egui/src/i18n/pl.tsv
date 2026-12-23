@@ -7478,3 +7478,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	żywy obiekt: edytuj go w „Digitalizuj obraz…” (Obiekt › Obrys obrazu)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	To byłoby ponad {count} nadpisań obszarów, a wzór przyjmuje najwyżej tyle
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Nic nie zapisano: plik „{name}” jest bez zmian.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Po zastąpieniu pliku „{name}” to przepadnie na zawsze
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Zastąp mimo to
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Przy otwieraniu pominięto to, czego VectorCraft jeszcze nie odczytuje:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft nie potrafi ponownie zapisać tego pliku w obecnej postaci:
+embroidery	Save As… keeps the file as it is.	„Zapisz jako…” zachowa plik bez zmian.
+	Losses When Replacing the Opened File	Straty przy zastąpieniu otwartego pliku
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Przy otwieraniu pominięto:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Przy otwieraniu pominięto {what}, więc zastąpienie pliku utraci to bezpowrotnie. Zapisz pod inną nazwą, aby to zachować.
+@msg	the pages not opened	strony, których nie otwarto
+@msg	what lies outside the box it was opened to	to, co leży poza ramką, według której go otwarto
+@msg	its password protection, which a file written over it doesn't keep	jego ochronę hasłem, której plik zapisany na jego miejsce nie zachowa
+@msg	its layers, and the art in those that were off	jego warstwy i grafikę w warstwach, które były wyłączone
+@msg	the VectorCraft document it carries	dokument VectorCraft, który zawiera
+@msg	what the app that wrote it keeps in it for itself	to, co aplikacja, która go zapisała, trzyma w nim dla siebie
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Na to pytanie może odpowiedzieć tylko osoba przy klawiaturze; agent może je tylko anulować

@@ -8469,10 +8469,35 @@ and `document.open` reads such a file back as art, one group per thread (as it d
 `hus` files, which are read only: `document.formats` lists them as readable, not writable, an export to them is
 refused, and an export written over the file an opened one came from is refused until `acknowledgeLoss: true` is
 passed, as VectorCraft can't write that file again as it is (`document.export`, `document.exportEps`,
-`document.exportDxf` and `document.exportPdf` always; with no app, `document.exportSelection`,
-`document.exportForOffice` and `file.print` given a path too, which the app writes itself and doesn't ask about yet;
-`document.exportForWeb`, `document.exportForScreens`, `assets.export` and the exports of other kinds of file check
-nowhere: [embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings
+`document.exportDxf`, `document.exportPdf`, `document.exportSelection`, `document.exportForOffice`,
+`document.exportForWeb` and `file.print` given a path, with or without the app, every file they write checked before
+the first: one per artboard, a save's separate artboards, the images they link to); in the app an agent's
+`file.export.pdf`, `file.saveForWeb`, `document.exportSelection` and `document.exportForOffice` given the path, the
+OK of the Save PDF, Save for Office, Text Export and Save for Web dialogs given the path, and the `export` tool with
+the app attached are refused the same way, while Export As's own routes, `file.exportAs` and `app.export`, ask the
+person, as Save As does (Export As runs in the background: when an artboard's file is the opened one, they answer
+`{background: true}` at once and the question shows once the export is encoded; `app.export {wait: true}` answers
+with it pending), and so do the Print dialog's OK, whose save panel picks the path, and any of those routes whose
+save panel the person answered, though the agent sent it (where
+the app shows that panel off the window's thread, the agent's request is answered at once with `{ok: false, error:
+"cancelled"}`, and the person's pick is asked about when it comes). The
+question before writing over the file (dialog `replaceOpenedFile`) is the person's alone: an agent can only cancel
+it (`ui.dialog.cancel`); its `ui.dialog.confirm`, or a click its input made on Replace Anyway or Save As…, is refused
+and leaves it open, and `ui.dialog.set` sets none of its fields, refused in the same words (`inspect_ui` reads its
+words), and sets no dialog's `__parent`. It closes with its document, and the person's answer writes inside the
+agent's folders, never in place of a confined request's own, but for the format's options that Replace Anyway shows
+after a save panel's pick, which write with the person's access (FORK.md's work list); an agent's OK of the question
+whether to replace another file shown over it is refused too. The questions show
+one at a time: a reply `{pending: "replaceOpenedFile", waiting: true}` says that the question waits behind another, an
+open dialog or a file dialog, so the open dialog isn't the question. A recorded action never keeps
+`acknowledgeLoss` (nor do the steps of a Batch… it recorded), and a step saved with it, in a set file
+`ui.actionSet.load` reads or a set kept with the preferences, plays without it, so it is refused there. `document.overwriteLosses {path}` says, without writing, whether a write there loses something and
+every note of what (a refusal quotes three), for the one path given: an export's other files (one per artboard, a
+page beside an image) are compared with its `openedFrom`. A PDF, `.ai` or `.ait` opened in part (a range that leaves a page out,
+another box, the password of an encrypted file, without its layers or its VectorCraft document) and a `.ai` or `.ait`
+another app wrote count as losses too.
+`document.exportForScreens` and `assets.export` don't check yet (a later PR), nor do the exports of other kinds of
+file: [embroidery.md](embroidery.md) › Which ways of writing check), and one in the file's own format over itself is refused for that format; a HUS cut in its last stream, or a SEW cut inside its records, opens as far as it goes, its warnings
 saying that the file ends early, and one cut earlier is refused). A value outside an option's range (each
 description gives it) is refused, not clamped, and the read commands below echo the options they planned with under
 `options`. A design that would need too many stitches, one a format can't hold (more colours than it numbers, a size

@@ -141,9 +141,12 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         return Err("nothing to export: the document has no visible art (or turn on Use Artboards)".into());
     }
     app.ui.dialog = None;
-    let path = io::export_path(app, None, f)?;
+    // VectorCraft Stitch: a pick the question follows, and the options dialog it opens marked with it.
+    let path = crate::embroidery::replace_opened::picking(app, |app| io::export_path(app, None, f))?;
+    let picked = path.clone();
     let range = if all { "all".to_string() } else { range };
     let r = options_or_write(app, f, plugin, path, use_artboards, all, range);
+    crate::embroidery::replace_opened::mark_picked(app, &picked);
     // The options follow the save panel: the Enter that closed it isn't theirs (as in Save As).
     super::opened_by_panel(app);
     r

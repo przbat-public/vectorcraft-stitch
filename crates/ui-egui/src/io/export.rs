@@ -7,6 +7,11 @@ use super::{EngineError, Progress, Value, VectorcraftApp, Writer, background, ca
 /// The status once an export was cancelled.
 pub const EXPORT_CANCELLED: &str = "Export cancelled";
 
+/// VectorCraft Stitch: what an export's work answers, writing nothing, when one of its files is the
+/// one the document was opened from and writing it loses something: that file, which the question
+/// then asks about ([`export`]).
+const ASKS_ABOUT: &str = "asksAbout";
+
 /// File → Cancel Export (the progress dialog's Cancel): every export running in the background
 /// stops and writes nothing more → `{cancelled: n}`.
 pub fn cancel_exports(app: &mut VectorcraftApp) -> Value {
@@ -44,19 +49,39 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
         std::borrow::Cow::Owned(d) => std::sync::Arc::new(d),
     };
     let doc = fileio::titled_for_export(&doc, st.path.as_deref(), f.id).map_or(doc, std::sync::Arc::new);
-    let path = export_path(app, path, f)?;
-    let mut again = params.clone();
-    if let Some(o) = again.as_object_mut() {
-        o.insert("format".into(), json!(f.id));
-    }
-    if let Some(r) = ask_before_losing(app, &path, "file.exportAs", &again) {
-        return Ok(r);
-    }
+    // VectorCraft Stitch: picked in a save panel, the person is asked, a request's acknowledgeLoss
+    // dropped; a pick the question follows.
+    let from_panel = path.is_none();
+    let path = crate::embroidery::replace_opened::picking(app, |app| export_path(app, path, f))?;
+    // VectorCraft Stitch: upstream's switch to SVGZ, moved up from the background export's set-up, so
+    // that the question before writing over the opened file and its Save As… see the format written.
     // An SVG given a .svgz name is written compressed.
     let f = match fileio::format_for_name(&path) {
         Some(z) if f.id == "svg" && z.id == "svgz" => z,
         _ => f,
     };
+    let mut again = params.clone();
+    if let Some(o) = again.as_object_mut() {
+        o.insert("format".into(), json!(f.id));
+        if from_panel {
+            o.remove("acknowledgeLoss");
+        }
+    }
+    if let Some(r) = ask_before_losing(app, &path, f.extensions[0], "file.exportAs", &again) {
+        return Ok(r);
+    }
+    // VectorCraft Stitch: the file the document was opened from, when writing it loses something:
+    // every file the export writes (one per artboard beside the name picked, the images it links to)
+    // is checked once they are named, before the first is written, and the question then asks about
+    // that file ([`ASKS_ABOUT`]).
+    let opened = app.session.active().and_then(|st| fileio::OpenedLosses::of(st, &again));
+    // VectorCraft Stitch: the exporting document and its record, which the question uses once the
+    // export is done (another may be active by then), and the files it encoded, which Replace
+    // Anyway writes as they are.
+    let exporting = app.session.active().map(|st| st.uid);
+    let record = opened.clone();
+    let encoded: std::sync::Arc<std::sync::Mutex<Option<crate::embroidery::replace_opened::Encoded>>> = Default::default();
+    let keep = encoded.clone();
     // Background Export: encoded and written from this snapshot while editing goes on. The
     // encoder is told the file it writes (an exporter plug-in gets its name and extension).
     let label = format!("Exporting {}", fileio::file_name(&path));
@@ -73,6 +98,18 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             cancel::check().map_err(|e| e.to_string())?;
             let enc = fileio::encode_all(&doc, f.id, &params).map_err(|e| e.to_string())?;
             cancel::check().map_err(|e| e.to_string())?;
+            // VectorCraft Stitch: the files named, one of them the opened file asks first (`ASKS_ABOUT`),
+            // and what the encoder made, with its notes, kept for the question.
+            let hit = opened.as_ref().and_then(|opened| enc.named(&doc, &path).into_iter().map(|(n, _)| n).find(|n| opened.lost_by(n)));
+            if let Some(name) = hit
+                && let Some(record) = opened.clone()
+            {
+                // A poisoned slot keeps nothing: the question then writes nothing.
+                if let Ok(mut slot) = keep.lock() {
+                    *slot = Some(crate::embroidery::replace_opened::Encoded { doc: doc.clone(), enc, record });
+                }
+                return Ok(json!({ ASKS_ABOUT: name }));
+            }
             let files = write_encoded(write, &doc, &path, &enc)?;
             let mut out = json!({ "path": files.first().unwrap_or(&path), "warnings": enc.warnings });
             if files.len() > 1 {
@@ -83,6 +120,12 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
     };
     let enabled = app.session.prefs.background_export;
     let failed = target.clone();
+    // VectorCraft Stitch: the question's route: the export's params and path, whose extension its
+    // Save As… picks a name for (both its answers write what the export encoded).
+    let asked_again = again.clone();
+    // VectorCraft Stitch: the folders of the request that starts the export, which the question's
+    // answer writes inside.
+    let scope = vectorcraft_engine::file_access::ScopeHandle::capture();
     let mut r = background::run_with_progress(app, enabled, label, None, Some(progress), work, move |app, r| {
         // A file written before the Cancel arrived is reported as written.
         if r.is_err() && asked.cancelled() {
@@ -90,6 +133,27 @@ pub fn export(app: &mut VectorcraftApp, format: Option<&str>, path: Option<Strin
             return Ok(json!({ "cancelled": true }));
         }
         let r = r.inspect_err(|e| report_write_error(app, true, &failed, e))?;
+        // VectorCraft Stitch: nothing was written; the question asks about the opened file, with the
+        // exporting document's record, whichever is active now, and its Replace Anyway writes what
+        // the export encoded; when that document has closed, nothing is written, said so.
+        if let Some(name) = r.get(ASKS_ABOUT).and_then(Value::as_str) {
+            let files = encoded.lock().ok().and_then(|mut f| f.take());
+            let open = exporting.filter(|uid| app.session.documents().iter().any(|d| d.uid == *uid));
+            let (Some(doc), Some(record), Some(files)) = (open, &record, files) else {
+                let file = fileio::file_name(name);
+                app.status(crate::i18n::fmt(crate::et!("Nothing was written: “{name}” is as it was."), &[("name", &file)]));
+                return Ok(Value::Null);
+            };
+            let words = super::save::loss_words(record.losses(), name);
+            let mut params = asked_again.clone();
+            if let Some(o) = params.as_object_mut() {
+                o.insert("path".into(), json!(failed));
+            }
+            let ext = fileio::extension(&failed);
+            let route = crate::embroidery::replace_opened::Route { command: "file.exportAs".into(), params, ext, options: false };
+            let waits = crate::embroidery::replace_opened::ask_encoded(app, words, name, doc, route, files, scope);
+            return Ok(crate::embroidery::replace_opened::pending_reply(waits));
+        }
         let what = match r["files"].as_array() {
             Some(files) => format!("{} files", files.len()),
             None => r["path"].as_str().unwrap_or_default().to_string(),
@@ -115,11 +179,17 @@ pub(crate) fn exported_with_notes(what: &str, n: usize, first: &str) -> String {
 
 /// Run an engine command that returns `{dataBase64}` and write the bytes to a picked path
 /// (Export Selection, Save for Office Documents, Text Export Options and the presets dialogs'
-/// Export…), reported with the first of the command's warnings ([`report_saved`]).
-pub fn save_command_output(app: &mut VectorcraftApp, id: &str, ext: &str, params: Value) -> Result<String, String> {
-    let (path, v) = run_to_file(app, id, ext, params)?;
-    report_saved(app, &path, &v);
-    Ok(path)
+/// Export…), reported with the first of the command's warnings ([`report_saved`]) → `{path}`, or
+/// `{pending}` while the question before writing over the opened file asks ([`run_to_file`]).
+// VectorCraft Stitch: `{pending}` too; the question's Replace Anyway runs `id` again.
+pub fn save_command_output(app: &mut VectorcraftApp, id: &str, ext: &str, params: Value) -> Result<Value, String> {
+    match run_to_file(app, id, ext, id, params)? {
+        ToFile::Written(path, v) => {
+            report_saved(app, &path, &v);
+            Ok(json!({ "path": path }))
+        }
+        ToFile::Asked(r) => Ok(r),
+    }
 }
 
 /// Run an engine command that returns `{data}` or `{dataBase64}` and write the bytes to a file
@@ -145,13 +215,33 @@ fn take_output(v: &mut Value) -> Result<Vec<u8>, String> {
     bytes.ok_or_else(|| "no data".into())
 }
 
+/// What [`run_to_file`] did with a command's bytes.
+// VectorCraft Stitch: written, or asked about first.
+pub(crate) enum ToFile {
+    /// Written to the path: where, and the command's result without the bytes.
+    Written(String, Value),
+    /// Not written: the path is the file the document was opened from and writing over it loses
+    /// something, so a question asks first (`{pending}`), and its Replace Anyway runs the route again.
+    Asked(Value),
+}
+
 /// Run an engine command that returns `{dataBase64}` without its `path` and write the bytes to
-/// that path (else a picked or suggested name) → (path, the command's result without the data).
-/// The command runs before a path is asked for, so bad params never open a save dialog, except
+/// that path (else a picked or suggested name) → the path and the command's result without the
+/// data. The command runs before a path is asked for, so bad params never open a save dialog, except
 /// for Export Selection without a `format`, which takes it from the picked path. Export Selection
-/// with a `format` picks a file with that format's extension in place of `ext`.
-pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, mut params: Value) -> Result<(String, Value), String> {
+/// with a `format` picks a file with that format's extension in place of `ext`. Over the file the
+/// document was opened from, when writing over it loses something, the bytes wait for the question
+/// ([`ask_or_refuse_losing`]), whose Replace Anyway runs the route `again` once more.
+// VectorCraft Stitch: `again`, and the question before writing over the opened file.
+pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, again: &str, mut params: Value) -> Result<ToFile, String> {
     let mut path = params.as_object_mut().and_then(|o| o.remove("path")).and_then(|p| p.as_str().map(str::to_string));
+    // VectorCraft Stitch: whether a save panel picks the path (below), or picked it before the
+    // dialog that runs this (Export As's own panel): the person chose it then, and is asked, a
+    // request's acknowledgeLoss dropped.
+    let from_panel = path.is_none() || path.as_deref().is_some_and(|p| crate::embroidery::replace_opened::was_picked(app, p));
+    if from_panel && let Some(o) = params.as_object_mut() {
+        o.remove("acknowledgeLoss");
+    }
     let selection = id == "document.exportSelection";
     let given = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
     let ext = given.map_or(ext, |f| f.extensions[0]);
@@ -159,7 +249,8 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, mut par
         && o.get("format").is_none()
         && selection
     {
-        let picked = target_path_keeping(app, path, ext, |_| true)?;
+        // VectorCraft Stitch: a pick the question follows.
+        let picked = crate::embroidery::replace_opened::picking(app, |app| target_path_keeping(app, path, ext, |_| true))?;
         let e = Some(fileio::extension(&picked)).filter(|e| !e.is_empty()).unwrap_or_else(|| ext.into());
         o.insert("format".into(), serde_json::json!(e));
         path = Some(picked);
@@ -168,19 +259,59 @@ pub(crate) fn run_to_file(app: &mut VectorcraftApp, id: &str, ext: &str, mut par
     let bytes = take_output(&mut v)?;
     let path = match path {
         Some(p) => p,
-        None => target_path(app, None, ext)?,
+        // VectorCraft Stitch: a pick the question follows.
+        None => crate::embroidery::replace_opened::picking(app, |app| target_path(app, None, ext))?,
     };
+    // VectorCraft Stitch: after the command, so that a format only read (a HUS's own) is refused
+    // for its format first, and before the bytes are written. The question's Save As… writes the
+    // format the route writes: Export Selection's, given or taken from the name picked.
+    let written = params.get("format").and_then(Value::as_str).and_then(fileio::format).filter(|_| selection);
+    let ext = written.map_or(ext, |f| f.extensions[0]);
+    if let Some(r) = ask_or_refuse_losing(app, &path, ext, again, &params, from_panel)? {
+        return Ok(ToFile::Asked(r));
+    }
     write_reporting(app, &path, &bytes)?;
-    Ok((path, v))
+    Ok(ToFile::Written(path, v))
+}
+
+/// VectorCraft Stitch: before writing `path` over the file the active document was opened from,
+/// when that loses something (what opening left out, or a SEW's or HUS's own format, which
+/// VectorCraft doesn't write), as Save As and Export As check it. Whoever chose the path decides
+/// who is asked (the project owner's choice): a path the person picked in a save panel
+/// (`from_panel`), even one an agent's route opened, and any path while no agent's request is being
+/// answered, ask the person, the question's Replace Anyway running the route `again` with
+/// `params`, `path` and `acknowledgeLoss`; a path an agent gave in its request is refused in the
+/// engine's own words, as `document.export` is over the control channel → `Some({pending})` while
+/// it asks, `None` when nothing is lost.
+pub(crate) fn ask_or_refuse_losing(
+    app: &mut VectorcraftApp,
+    path: &str,
+    ext: &str,
+    again: &str,
+    params: &Value,
+    from_panel: bool,
+) -> Result<Option<Value>, String> {
+    if from_panel || !app.ui.answering_control {
+        return Ok(ask_before_losing(app, path, ext, again, params));
+    }
+    match app.session.active() {
+        Some(st) => fileio::check_not_lossy_overwrite(st, path, params, again).map(|()| None).map_err(|e| e.to_string()),
+        None => Ok(None),
+    }
 }
 
 /// File → Save as PDF: `document.exportPdf` with `params` (the Save PDF dialog's options), written
-/// to `path` (else a picked or suggested name) → `{path, bytes, warnings}`. With
-/// `viewAfterSaving`, the written file opens in the system viewer (not on the web, which
-/// downloads it).
+/// to `path` (else a picked or suggested name) → `{path, bytes, warnings}`, or `{pending}` while
+/// the question before writing over the opened file asks. With `viewAfterSaving`, the written file
+/// opens in the system viewer (not on the web, which downloads it).
 pub fn export_pdf(app: &mut VectorcraftApp, params: Value) -> Result<Value, String> {
     let view = params.get("viewAfterSaving").and_then(Value::as_bool).unwrap_or(false);
-    let (path, mut v) = run_to_file(app, "document.exportPdf", "pdf", params)?;
+    // VectorCraft Stitch: the question's Replace Anyway runs `file.export.pdf` again (upstream's e2ddeae50 and
+    // 7840dd33a ask here in their own way).
+    let (path, mut v) = match run_to_file(app, "document.exportPdf", "pdf", "file.export.pdf", params)? {
+        ToFile::Written(path, v) => (path, v),
+        ToFile::Asked(r) => return Ok(r),
+    };
     if view {
         view_file(app, &path);
     }

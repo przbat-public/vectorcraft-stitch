@@ -16,7 +16,10 @@ pub(crate) fn dialog_focus_flag() -> egui::Id {
 pub(crate) fn take_dialog_focus(ui: &Ui, id: egui::Id, text: &str) {
     // A new window's first frame only measures its contents: nothing can take focus yet. Nor can a
     // greyed-out field (egui drops its focus): the flag stays for the first field that is enabled.
-    if ui.is_sizing_pass() || !ui.is_enabled() || ui.data_mut(|d| d.remove_temp::<bool>(dialog_focus_flag())).is_none() {
+    // VectorCraft Stitch: nor a field under a modal layer egui still keeps (a question's, a frame
+    // after it closed): egui drops that focus too, so the flag waits for the layer to go.
+    let blocked = !ui.ctx().memory(|m| m.allows_interaction(ui.layer_id()));
+    if ui.is_sizing_pass() || !ui.is_enabled() || blocked || ui.data_mut(|d| d.remove_temp::<bool>(dialog_focus_flag())).is_none() {
         return;
     }
     focus_field(ui, id, text);

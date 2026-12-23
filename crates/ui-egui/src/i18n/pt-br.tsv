@@ -7695,3 +7695,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	um objeto dinâmico: edite-o em “Digitalizar imagem…” (Objeto › Rastreamento de Imagem)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Isso daria mais de {count} alterações de áreas, o máximo que um desenho aceita
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Nada foi gravado: “{name}” continua como estava.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Ao substituir “{name}”, isto se perde para sempre
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Substituir Mesmo Assim
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Ao abri-lo, ficou de fora o que o VectorCraft ainda não consegue ler:
+embroidery	VectorCraft can't write this file again as it is:	O VectorCraft não consegue gravar este arquivo novamente como está:
+embroidery	Save As… keeps the file as it is.	“Salvar Como…” mantém o arquivo como está.
+	Losses When Replacing the Opened File	Perdas ao Substituir o Arquivo Aberto
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Ao abri-lo, ficou de fora:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Ao abri-lo, ficou de fora {what}, então substituí-lo perde isso para sempre. Salve com outro nome para mantê-lo.
+@msg	the pages not opened	as páginas que não foram abertas
+@msg	what lies outside the box it was opened to	o que fica fora da caixa com que foi aberto
+@msg	its password protection, which a file written over it doesn't keep	a proteção por senha, que um arquivo gravado por cima não mantém
+@msg	its layers, and the art in those that were off	as camadas e a arte das que estavam desativadas
+@msg	the VectorCraft document it carries	o documento do VectorCraft que ele contém
+@msg	what the app that wrote it keeps in it for itself	o que o app que o gravou guarda nele para si
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Só a pessoa ao teclado pode responder a esta pergunta; um agente só pode cancelá-la

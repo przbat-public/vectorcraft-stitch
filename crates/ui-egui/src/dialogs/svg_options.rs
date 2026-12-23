@@ -140,7 +140,8 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         o.remove("range");
     }
     app.ui.svg_options = last;
-    app.ui.dialog = None;
+    // VectorCraft Stitch: written while still open, so that Cancel on a question the write asks
+    // brings it back (`writing_from`, below).
     let mut params = json!({ "svg": opts });
     if let Some(p) = d.fields.get("path").filter(|p| p.is_string()) {
         params["path"] = p.clone();
@@ -150,7 +151,7 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
         Mode::Save => "file.saveAs",
         Mode::SaveCopy => "file.saveCopy",
     };
-    app.run(id, params)
+    crate::embroidery::replace_opened::writing_from(app, d, |app| app.run(id, params))
 }
 
 /// One labelled choice row: the dropdown sets `d.fields[key]` to the chosen value. `forced`: the

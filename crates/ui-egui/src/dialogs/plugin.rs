@@ -282,8 +282,9 @@ fn export_confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String>
     p["params"] = form::params(d);
     let format = p.get("format").and_then(Value::as_str).map(str::to_string);
     let path = p.get("path").and_then(Value::as_str).map(str::to_string);
-    app.ui.dialog = None;
-    crate::io::export(app, format.as_deref(), path, &p)
+    // VectorCraft Stitch: written while still open, so that Cancel on a question the write asks
+    // brings it back (`writing_from`), as EPS and SVG Options do.
+    crate::embroidery::replace_opened::writing_from(app, d, |app| crate::io::export(app, format.as_deref(), path, &p))
 }
 
 /// The dialog kind of an importer's parameters, after Open With picked the file.

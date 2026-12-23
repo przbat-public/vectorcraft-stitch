@@ -131,7 +131,8 @@ fn confirm(app: &mut VectorcraftApp, d: &Dialog) -> Result<Value, String> {
     }
     app.ui.eps_options =
         Value::Object(d.fields.iter().filter(|(k, _)| !PER_EXPORT.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect());
-    app.ui.dialog = None;
+    // VectorCraft Stitch: written while still open, so that Cancel on a question the write asks
+    // brings it back (`writing_from`).
     let path = d.fields.get("path").and_then(Value::as_str).map(str::to_string);
-    io::export(app, Some("eps"), path, &params)
+    crate::embroidery::replace_opened::writing_from(app, d, |app| io::export(app, Some("eps"), path, &params))
 }

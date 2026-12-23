@@ -349,7 +349,7 @@ fn replacing_an_opened_hus_asks_in_words_of_its_own() {
     for lang in [crate::i18n::Lang::EN, polish] {
         crate::i18n::set_current(lang);
         let r = app.run("file.exportAs", json!({"path": path, "format": "jef"})).unwrap();
-        assert_eq!(r["pending"], crate::dialogs::confirm::KIND, "{}: {r}", lang.code());
+        assert_eq!(r["pending"], crate::embroidery::replace_opened::KIND, "{}: {r}", lang.code());
         let detail = app.ui.dialog.as_ref().unwrap().str("detail");
         let shown = format!("“{}”", crate::i18n::message(lang, note));
         let frame = crate::et!(
@@ -358,9 +358,26 @@ fn replacing_an_opened_hus_asks_in_words_of_its_own() {
         assert_eq!(detail, crate::i18n::fmt(frame, &[("what", &shown)]), "{}", lang.code());
         assert!(!detail.contains("can't read yet"), "{detail}");
         assert_eq!(detail.contains(note), lang == crate::i18n::Lang::EN, "{}: the note in the language: {detail}", lang.code());
-        app.ui.dialog = None;
+        // Cancelled, as the person does: a question whose dialog is dropped otherwise waits its turn.
+        crate::dialogs::cancel(&mut app);
     }
     crate::i18n::set_current(crate::i18n::Lang::EN);
     assert_eq!(std::fs::read(&path).unwrap(), bytes, "nothing is written before OK");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The question's answer runs inside the folders of the request that asked it, but never in place of
+/// a confined request's own: run while an agent's confined request acts, the person's question keeps
+/// that request's folders.
+#[test]
+fn the_questions_folders_never_replace_a_confined_requests_own() {
+    let d = std::env::temp_dir().join(format!("vc-ui-scope-kept-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let roots = vectorcraft_engine::file_access::AutomationRoots::new(&[&d], &[&d]).unwrap();
+    let persons = vectorcraft_engine::file_access::ScopeHandle::capture();
+    let kept = vectorcraft_engine::file_access::confine(roots.as_ref(), || {
+        super::replace_opened::in_its_scope(&persons, vectorcraft_engine::file_access::current)
+    });
+    assert!(kept.is_some(), "the confined request's folders stay");
     std::fs::remove_dir_all(d).ok();
 }

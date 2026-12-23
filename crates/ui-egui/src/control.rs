@@ -405,6 +405,11 @@ pub fn handle(app: &mut VectorcraftApp, ctx: &egui::Context, req: &ControlReques
                     Ok(fields) => fields,
                     Err(e) => return err(e),
                 };
+                // VectorCraft Stitch: the question before writing over the opened file is the person's,
+                // and an agent can set none of its fields: said in its own words, not as fields it lacks.
+                if d.kind == crate::embroidery::replace_opened::KIND {
+                    return err(crate::embroidery::replace_opened::ONLY_THE_PERSON);
+                }
                 // Every field is checked before any is set, so a request sets all of them or none.
                 if let Some((f, _)) = fields.iter().find(|(f, _)| !crate::dialogs::accepts_field(d, f)) {
                     let names = crate::dialogs::field_names(d).join(", ");

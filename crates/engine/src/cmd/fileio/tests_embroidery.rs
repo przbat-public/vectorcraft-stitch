@@ -468,6 +468,173 @@ fn writing_over_an_opened_hus_asks_first() {
     std::fs::remove_dir_all(d).ok();
 }
 
+/// What a PNG file starts with.
+const PNG_SIGNATURE: &[u8] = b"\x89PNG";
+/// A HUS record that sews, and the one that ends the design (the test kit's `hus` lists the kinds).
+const HUS_SEWS: u8 = 0x80;
+const HUS_ENDS: u8 = 0x90;
+/// The zigzag's stitches, and its moves in tenths of a millimetre: along, then up or down.
+const ZIGZAG_STITCHES: usize = 20;
+const ZIGZAG_ALONG: i8 = 10;
+const ZIGZAG_ACROSS: i8 = 20;
+/// The number of the zigzag's one thread in HUS's chart.
+const ZIGZAG_THREAD: u16 = 3;
+
+/// A HUS of a short zigzag in one thread, its header naming it `name`.
+fn hus_zigzag(name: &[u8; 8]) -> Vec<u8> {
+    use vectorcraft_testkit::machine_files::{Lzh, hus};
+    let zigzag = (0..ZIGZAG_STITCHES).map(|i| (HUS_SEWS, ZIGZAG_ALONG, if i % 2 == 0 { ZIGZAG_ACROSS } else { -ZIGZAG_ACROSS }));
+    let records: Vec<(u8, i8, i8)> = zigzag.chain([(HUS_ENDS, 0, 0)]).collect();
+    hus(&records, &[ZIGZAG_THREAD], name, &Lzh::default())
+}
+
+/// Save for Web given the file an opened HUS came from is refused until the loss is acknowledged,
+/// as `document.export` is, in the same words, and the file is left as it was; another file is
+/// written without asking, and with `acknowledgeLoss` the image replaces the HUS.
+#[test]
+fn save_for_web_over_an_opened_hus_is_refused() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-hus-web-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let bytes = hus_zigzag(b"web\0\0\0\0\0");
+    let path = d.join("design.hus");
+    std::fs::write(&path, &bytes).unwrap();
+    let (path, other) = (path.to_string_lossy().to_string(), d.join("design.png").to_string_lossy().to_string());
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": path})).unwrap();
+    s.execute("document.exportForWeb", &json!({"path": other, "format": "png24"})).expect("another file isn't asked about");
+    assert!(std::fs::read(&other).unwrap().starts_with(PNG_SIGNATURE));
+    let e = s.execute("document.exportForWeb", &json!({"path": path, "format": "png24"})).unwrap_err().to_string();
+    assert!(e.contains(&format!("VectorCraft can't write it again as it is (“{}”)", super::embroidery::NOT_WRITTEN_NOTE)), "{e}");
+    assert!(e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(&path).unwrap(), bytes, "untouched");
+    s.execute("document.exportForWeb", &json!({"path": path, "format": "png24", "acknowledgeLoss": true})).unwrap();
+    assert!(std::fs::read(&path).unwrap().starts_with(PNG_SIGNATURE));
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save for Web checks every file it would write, not only the path it was given: an opened HUS
+/// that is the page an HTML export writes beside its image (a HUS opens by its content, under any
+/// name) is refused, in the words `document.export` uses, and left as it was until the loss is
+/// acknowledged.
+#[test]
+fn save_for_web_checks_every_file_it_writes() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-each-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let bytes = hus_zigzag(b"page\0\0\0\0");
+    let page = d.join("design.html").to_string_lossy().to_string();
+    std::fs::write(&page, &bytes).unwrap();
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": page})).unwrap();
+    let mut p = json!({"path": d.join("design.png").to_string_lossy(), "format": "png24", "output": "html"});
+    let e = s.execute("document.exportForWeb", &p).unwrap_err().to_string();
+    assert!(e.contains(&format!("VectorCraft can't write it again as it is (“{}”)", super::embroidery::NOT_WRITTEN_NOTE)), "{e}");
+    assert_eq!(std::fs::read(&page).unwrap(), bytes, "untouched");
+    p["acknowledgeLoss"] = json!(true);
+    s.execute("document.exportForWeb", &p).unwrap();
+    assert!(std::fs::read(&page).unwrap().starts_with(b"<!DOCTYPE"), "the page written over it");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The side of the square artboard of the Save for Web test with a slice of no image, points.
+const ARTBOARD_SIDE: u32 = 100;
+
+/// The slices a Save for Web test cuts: none, image slices, or slices of no image (their cells' text).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Sliced {
+    No,
+    Images,
+    NoImage,
+}
+
+/// The file Save for Web writes under the name it was given (`webexport::named_file`, which the
+/// interface asks about before writing over the file the document was opened from) is the one
+/// the export writes there: the lone image at the path itself, the HTML page beside it (with image
+/// slices too), the page at the path itself when it has no image (a slice of no image as large as
+/// the artboard), and none when the slices cut
+/// the image into files of the export's own names under `images/`: nothing is written under the
+/// name then.
+#[test]
+fn save_for_web_names_the_file_it_writes_under_the_given_name() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("page.png").to_string_lossy().to_string();
+    let page = d.join("page.html").to_string_lossy().to_string();
+    let cases = [
+        ("images", Sliced::No, Some(path.clone())),
+        ("html", Sliced::No, Some(page.clone())),
+        ("images", Sliced::Images, None),
+        ("html", Sliced::Images, Some(page)),
+        ("html", Sliced::NoImage, Some(path.clone())),
+    ];
+    for (output, sliced, named) in cases {
+        let mut s = art();
+        if sliced == Sliced::NoImage {
+            // A rectangle as large as the artboard, with no stroke reaching past it: its slice is all
+            // the page has (the slices tile the artboard, and a smaller one leaves cells of image).
+            s = Session::new();
+            s.execute("file.new", &json!({"width": ARTBOARD_SIDE, "height": ARTBOARD_SIDE})).unwrap();
+            s.execute("paint.setStroke", &json!({"none": true})).unwrap();
+            s.execute("shape.rectangle", &json!({"x": 0, "y": 0, "width": ARTBOARD_SIDE, "height": ARTBOARD_SIDE})).unwrap();
+        }
+        if sliced != Sliced::No {
+            s.execute("select.all", &json!({})).unwrap();
+            s.execute("object.slice.make", &json!({})).unwrap();
+        }
+        if sliced == Sliced::NoImage {
+            s.execute("object.slice.options", &json!({"kind": "noImage", "text": "Hello"})).unwrap();
+        }
+        let p = json!({"path": path, "format": "png24", "output": output});
+        let settings = s.web_settings(&p).unwrap();
+        let given = crate::cmd::webexport::named_file(s.doc().unwrap(), &settings, &path).unwrap();
+        assert_eq!(given, named, "{output}, {sliced:?}");
+        let r = s.execute("document.exportForWeb", &p).unwrap();
+        let written: Vec<String> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
+        let under_images = |w: &str| std::path::Path::new(w).parent().and_then(|f| f.file_name()).is_some_and(|f| f == "images");
+        match &given {
+            Some(file) => assert!(written.contains(file), "{output}, {sliced:?}: {written:?}"),
+            None => {
+                assert!(written.iter().all(|w| under_images(w)), "{output}, {sliced:?}: {written:?}");
+                assert!(std::fs::metadata(&path).is_err(), "{output}, {sliced:?}: nothing under the name");
+            }
+        }
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save for Web checks every file before it writes the first: the document marked as opened from
+/// one of the images an HTML export with slices writes, not the first file, is refused, and nothing
+/// is written, the page and the other images neither.
+#[test]
+fn save_for_web_refuses_a_later_file_before_it_writes_any() {
+    let d = std::env::temp_dir().join(format!("vc-embroidery-web-later-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    let p = json!({"path": d.join("page.png").to_string_lossy(), "format": "png24", "output": "html"});
+    let mut s = art();
+    s.execute("select.all", &json!({})).unwrap();
+    s.execute("object.slice.make", &json!({})).unwrap();
+    // The files it writes, then none of them.
+    let r = s.execute("document.exportForWeb", &p).unwrap();
+    let files: Vec<String> = r["files"].as_array().unwrap().iter().map(|f| f.as_str().unwrap().to_string()).collect();
+    let [first, .., later] = files.as_slice() else { panic!("more than one file: {files:?}") };
+    for f in &files {
+        std::fs::remove_file(f).unwrap();
+    }
+    std::fs::write(later, b"as opened").unwrap();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(later.clone());
+    st.import_losses = vec!["hidden type".into()];
+    let e = s.execute("document.exportForWeb", &p).unwrap_err().to_string();
+    assert!(e.contains(later.as_str()) && e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(later).unwrap(), b"as opened", "the opened file untouched");
+    assert!(files.iter().filter(|f| *f != later).all(|f| std::fs::metadata(f).is_err()), "nothing written, {first} neither");
+    std::fs::remove_dir_all(d).ok();
+}
+
 /// A HUS cut short in its last stream, or a SEW cut inside its records, opens as far as it goes,
 /// saying that the file ends early, and an export over the file then names that too; a whole one
 /// opens without it (the project owner's choice, 2026-11-26).
@@ -1451,4 +1618,370 @@ fn a_placed_design_keeps_its_needle_points_beside_planned_art() {
         .map(|w| ((w[1].x - w[0].x).round(), (w[1].y - w[0].y).abs().round()))
         .collect();
     assert!(steps.iter().all(|&(dx, dy)| dx == 2.0 && dy == 1.0), "{steps:?}");
+}
+
+/// The notes a document is marked with in the next test, as if opening its file had left each out:
+/// more than the refusal quotes.
+const FIVE_NOTES: [&str; 5] = ["hidden type", "hidden layers", "a pattern drawn as shapes", "art far off the page", "the file's own section"];
+
+/// `document.overwriteLosses` says whether writing a path over the file the document was opened
+/// from loses something and lists every note, five here where the refusal quotes three and how many
+/// more; it touches nothing, not the file, its time or the document. Another path loses nothing, and
+/// a request without a path is refused.
+#[test]
+fn overwrite_losses_lists_every_loss_and_touches_nothing() {
+    let d = std::env::temp_dir().join(format!("vc-overwrite-losses-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("opened.pdf").to_string_lossy().into_owned();
+    std::fs::write(&path, b"as opened").unwrap();
+    let mut s = art();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(path.clone());
+    st.import_losses = FIVE_NOTES.iter().map(|n| n.to_string()).collect();
+    let stamp = || std::fs::metadata(&path).and_then(|m| m.modified()).unwrap();
+    let (before, at) = (std::fs::read(&path).unwrap(), stamp());
+    let undo = s.doc().unwrap().history.undo.len();
+    let r = s.execute("document.overwriteLosses", &json!({"path": path})).unwrap();
+    assert_eq!(r, json!({"loses": true, "losses": FIVE_NOTES, "openedFrom": path}));
+    assert_eq!((std::fs::read(&path).unwrap(), stamp()), (before, at), "the file untouched");
+    assert_eq!(s.doc().unwrap().history.undo.len(), undo, "the document too");
+    let other = d.join("other.pdf").to_string_lossy().into_owned();
+    let r = s.execute("document.overwriteLosses", &json!({"path": other})).unwrap();
+    assert_eq!(r, json!({"loses": false, "losses": [], "openedFrom": path}));
+    assert!(s.execute("document.overwriteLosses", &json!({})).is_err(), "a path is needed");
+    let e = s.execute("document.export", &json!({"path": path, "format": "pdf"})).unwrap_err().to_string();
+    assert!(e.contains("; 2 more"), "the refusal quotes three: {e}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A PDF opened in part (one of its pages, another box, without its layers) and a `.ai` another app
+/// wrote are losses too: writing over the file is refused, in words that name what was left out,
+/// and nothing is written; `acknowledgeLoss` writes it. Opened whole, the PDF is written over at once.
+/// The box and the layers are asked of a PDF without the VectorCraft document: a PDF carrying one,
+/// opened with no pages given, is restored from it whole, and takes neither.
+#[test]
+fn a_pdf_opened_in_part_or_an_ai_from_another_app_is_a_loss() {
+    let d = std::env::temp_dir().join(format!("vc-opened-in-part-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = at("three.pdf");
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    // A .ai as another app writes one: a PDF without the VectorCraft document.
+    let other_app = at("other-app.ai");
+    s.execute("document.export", &json!({"path": other_app, "format": "pdf", "preserveEditing": false})).unwrap();
+    let other_bytes = std::fs::read(&other_app).unwrap();
+    let plain = at("plain.pdf");
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    let plain_bytes = std::fs::read(&plain).unwrap();
+    let cases = [
+        (pdf.clone(), json!({"pages": "2"}), PAGES_NOT_OPENED_NOTE),
+        (plain.clone(), json!({"cropTo": "media"}), OUTSIDE_THE_BOX_NOTE),
+        (plain.clone(), json!({"layers": false}), LAYERS_LEFT_OUT_NOTE),
+        (other_app.clone(), json!({}), OTHER_APP_AI_NOTE),
+    ];
+    for (file, mut open, note) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        for (cmd, params) in [("document.exportPdf", json!({"path": file})), ("document.export", json!({"path": file, "format": "pdf"}))] {
+            let e = match s.execute(cmd, &params) {
+                Ok(r) => panic!("{open} {cmd}: written: {r}"),
+                Err(e) => e.to_string(),
+            };
+            assert!(e.contains(note) && e.contains("acknowledgeLoss: true"), "{open} {cmd}: {e}");
+            let before = if file == other_app {
+                &other_bytes
+            } else if file == plain {
+                &plain_bytes
+            } else {
+                &bytes
+            };
+            assert_eq!(&std::fs::read(&file).unwrap(), before, "{open} {cmd}: nothing written");
+        }
+    }
+    s.execute("document.export", &json!({"path": other_app, "format": "pdf", "acknowledgeLoss": true})).unwrap();
+    assert_ne!(std::fs::read(&other_app).unwrap(), other_bytes, "acknowledgeLoss writes");
+    s.execute("document.open", &json!({"path": pdf})).unwrap();
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// What opening a PDF in part left out is noted only when it did: a page range naming every page
+/// leaves none out, and a password given for a file that isn't encrypted protects nothing, while one
+/// that leaves a page out and an encrypted file opened with its password are noted. A `.ai` opened in
+/// part gets those notes too, beside the other app's, and a `.ait` another app wrote gets the other
+/// app's note, as a `.ai` does (the project owner's choice, 2026-11-28).
+#[test]
+fn the_notes_of_a_file_opened_in_part_say_only_what_it_left_out() {
+    let d = std::env::temp_dir().join(format!("vc-in-part-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, plain, locked, ai, ait) = (at("three.pdf"), at("plain.pdf"), at("locked.pdf"), at("other-app.ai"), at("other-app.ait"));
+    // three.pdf carries its VectorCraft document (the default preset keeps it); plain.pdf doesn't.
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    s.execute("document.exportPdf", &json!({"path": locked, "security": {"openPassword": "open"}})).unwrap();
+    // A .ai and a .ait as another app writes them: a PDF without the VectorCraft document.
+    for file in [&ai, &ait] {
+        s.execute("document.export", &json!({"path": file, "format": "pdf", "preserveEditing": false})).unwrap();
+    }
+    // The document a PDF carries is read only with no pages given: any range leaves it out, even
+    // one naming every page.
+    let cases = [
+        (&pdf, json!({"pages": "1-3"}), vec![NATIVE_LEFT_OUT_NOTE]),
+        (&pdf, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE, NATIVE_LEFT_OUT_NOTE]),
+        (&plain, json!({"pages": "1-3"}), vec![]),
+        (&plain, json!({"pages": "1-2"}), vec![PAGES_NOT_OPENED_NOTE]),
+        (&pdf, json!({"password": "unneeded"}), vec![]),
+        (&locked, json!({"password": "open"}), vec![PASSWORD_NOTE]),
+        (&ai, json!({"pages": "2"}), vec![PAGES_NOT_OPENED_NOTE, OTHER_APP_AI_NOTE]),
+        (&ai, json!({"pages": "1-3"}), vec![OTHER_APP_AI_NOTE]),
+        (&ait, json!({}), vec![OTHER_APP_AI_NOTE]),
+    ];
+    // Every case's notes compared at once, so that one run shows them all.
+    let mut got = vec![];
+    let mut wanted = vec![];
+    for (file, mut open, notes) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        let r = s.execute("document.overwriteLosses", &json!({"path": file})).unwrap();
+        got.push((open.clone(), r["losses"].clone()));
+        wanted.push((open, json!(notes)));
+    }
+    assert_eq!(got, wanted);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// The VectorCraft document a PDF carries, read whole (no pages given), takes neither the box nor
+/// the layers asked for, so nothing of them is left out; a PDF without one, read from its pages,
+/// leaves out what lies outside the box, and its layers.
+#[test]
+fn a_restored_document_leaves_out_no_box_or_layers() {
+    let d = std::env::temp_dir().join(format!("vc-restored-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, plain) = (at("carries.pdf"), at("plain.pdf"));
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    let cases = [
+        (&pdf, json!({"cropTo": "art"}), vec![]),
+        (&pdf, json!({"layers": false}), vec![]),
+        (&plain, json!({"cropTo": "art"}), vec![OUTSIDE_THE_BOX_NOTE]),
+        (&plain, json!({"layers": false}), vec![LAYERS_LEFT_OUT_NOTE]),
+    ];
+    let mut got = vec![];
+    let mut wanted = vec![];
+    for (file, mut open, notes) in cases {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        let r = s.execute("document.overwriteLosses", &json!({"path": file})).unwrap();
+        got.push((open.clone(), r["losses"].clone()));
+        wanted.push((open, json!(notes)));
+    }
+    assert_eq!(got, wanted);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A `.ait` another app wrote, opened in part, gets the pages' note beside the other app's; a `.ait`
+/// VectorCraft wrote with Save as Template opens restored, with no note.
+#[test]
+fn a_template_is_noted_as_it_was_opened() {
+    let d = std::env::temp_dir().join(format!("vc-template-notes-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (other, own) = (at("other-app.ait"), at("own.ait"));
+    s.execute("document.export", &json!({"path": other, "format": "pdf", "preserveEditing": false})).unwrap();
+    s.execute("file.saveAsTemplate", &json!({"path": own})).unwrap();
+    let mut got = vec![];
+    for (file, mut open) in [(&other, json!({"pages": "2"})), (&own, json!({}))] {
+        open["path"] = json!(file);
+        s.execute("document.open", &open).unwrap_or_else(|e| panic!("{open}: {e}"));
+        got.push(s.execute("document.overwriteLosses", &json!({"path": file})).unwrap()["losses"].clone());
+    }
+    assert_eq!(got, [json!([PAGES_NOT_OPENED_NOTE, OTHER_APP_AI_NOTE]), json!([])]);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Opening a PDF in part, or a `.ai` another app wrote, answers as before: the reply's warnings are
+/// those of the whole file, and the notes of what it left out go to the losses alone.
+#[test]
+fn opening_in_part_answers_with_the_same_warnings() {
+    let d = std::env::temp_dir().join(format!("vc-in-part-warnings-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let (pdf, ai) = (at("three.pdf"), at("other-app.ai"));
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.export", &json!({"path": ai, "format": "pdf", "preserveEditing": false})).unwrap();
+    let whole = s.execute("document.open", &json!({"path": pdf})).unwrap();
+    let part = s.execute("document.open", &json!({"path": pdf, "pages": "2"})).unwrap();
+    assert_eq!(part["warnings"], whole["warnings"], "the same warnings");
+    // three.pdf carries its VectorCraft document, which a page range leaves out too.
+    assert_eq!(s.doc().unwrap().import_losses, [PAGES_NOT_OPENED_NOTE, NATIVE_LEFT_OUT_NOTE], "the notes in the losses");
+    let other = s.execute("document.open", &json!({"path": ai})).unwrap();
+    let said = |r: &Value| OPENED_IN_PART_NOTES.iter().any(|n| r["warnings"].as_array().is_some_and(|w| w.contains(&json!(n))));
+    assert!(!said(&part) && !said(&other), "no note in the replies: {part} {other}");
+    assert_eq!(s.doc().unwrap().import_losses, [OTHER_APP_AI_NOTE]);
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// What reading a PDF in part leaves out, a note for each, in order: nothing by default; the
+/// password protection only for an encrypted file; the VectorCraft document when it isn't read; a
+/// range only when it leaves a page out; all five at once in their order.
+#[test]
+fn what_reading_in_part_leaves_out_is_noted_in_order() {
+    let none: [&str; 0] = [];
+    assert_eq!(LoadOptions::default().left_out(true, false, false), none);
+    assert_eq!(LoadOptions::default().left_out(true, false, true), none, "the document a file carries, read");
+    let password = LoadOptions { password: Some("x".into()), ..Default::default() };
+    assert_eq!(password.left_out(true, true, false), [PASSWORD_NOTE]);
+    assert_eq!(password.left_out(true, false, false), none, "a file that isn't encrypted");
+    let native = LoadOptions { native: false, ..Default::default() };
+    assert_eq!(native.left_out(true, false, false), [NATIVE_LEFT_OUT_NOTE]);
+    let pages = LoadOptions { pages: Some("1-3".into()), ..Default::default() };
+    assert_eq!(pages.left_out(true, false, false), none, "a range naming every page");
+    assert_eq!(pages.left_out(true, false, true), [NATIVE_LEFT_OUT_NOTE], "a range of every page leaves the carried document out");
+    let all = LoadOptions {
+        pages: Some("2".into()),
+        crop: vectorcraft_pdf::CropTo::Media,
+        password: Some("x".into()),
+        layers: false,
+        native: false,
+        ..Default::default()
+    };
+    let order = [PAGES_NOT_OPENED_NOTE, OUTSIDE_THE_BOX_NOTE, PASSWORD_NOTE, LAYERS_LEFT_OUT_NOTE, NATIVE_LEFT_OUT_NOTE];
+    assert_eq!(all.left_out(false, true, true), order);
+}
+
+/// A `.ai` whose editor's private data wasn't read (its note that the art outside its artboards is
+/// missing) gets no second note that another app wrote it: its own says what is lost.
+#[test]
+fn an_ai_with_its_off_artboard_note_gets_no_second_note() {
+    let d = std::env::temp_dir().join(format!("vc-off-artboard-ai-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let path = d.join("damaged.ai").to_string_lossy().into_owned();
+    std::fs::write(&path, vectorcraft_testkit::ai::ai(b"%AI12_CompressedData not zlib", vectorcraft_testkit::ai::page_pdf())).unwrap();
+    let mut s = Session::new();
+    s.execute("document.open", &json!({"path": path})).unwrap();
+    let r = s.execute("document.overwriteLosses", &json!({"path": path})).unwrap();
+    let losses = r["losses"].as_array().cloned().unwrap_or_default();
+    assert_eq!(losses.iter().filter(|n| *n == vectorcraft_pdf::OFF_ARTBOARD_NOTE).count(), 1, "{r}");
+    assert!(!losses.contains(&json!(OTHER_APP_AI_NOTE)), "{r}");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// Save given the path of a PDF opened at one of its pages is refused, naming the pages not opened,
+/// and the file is as it was.
+#[test]
+fn a_save_over_a_pdf_opened_at_a_page_is_refused() {
+    let d = std::env::temp_dir().join(format!("vc-save-page-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let pdf = d.join("three.pdf").to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 3})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    let bytes = std::fs::read(&pdf).unwrap();
+    s.execute("document.open", &json!({"path": pdf, "pages": "1"})).unwrap();
+    let e = s.execute("document.save", &json!({"path": pdf})).unwrap_err().to_string();
+    assert!(e.contains(PAGES_NOT_OPENED_NOTE) && e.contains("acknowledgeLoss: true"), "{e}");
+    assert_eq!(std::fs::read(&pdf).unwrap(), bytes, "nothing written");
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// `document.overwriteLosses` says a document opened whole, or new, loses nothing and was opened from
+/// no such file (`openedFrom` null), and sees the opened file through a link to it.
+#[test]
+fn overwrite_losses_of_a_whole_file_and_through_a_link() {
+    let d = std::env::temp_dir().join(format!("vc-losses-link-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100})).unwrap();
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    let pdf = at("whole.pdf");
+    let nothing = json!({"loses": false, "losses": [], "openedFrom": null});
+    assert_eq!(s.execute("document.overwriteLosses", &json!({"path": pdf})).unwrap(), nothing, "a new document");
+    s.execute("document.export", &json!({"path": pdf, "format": "pdf"})).unwrap();
+    s.execute("document.open", &json!({"path": pdf})).unwrap();
+    assert_eq!(s.execute("document.overwriteLosses", &json!({"path": pdf})).unwrap(), nothing, "opened whole");
+    // Without its layers: a PDF without the VectorCraft document, which a restored document would
+    // take whole.
+    let plain = at("plain.pdf");
+    s.execute("document.export", &json!({"path": plain, "format": "pdf", "preserveEditing": false})).unwrap();
+    s.execute("document.open", &json!({"path": plain, "layers": false})).unwrap();
+    let link = at("link.pdf");
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&plain, &link).unwrap();
+        let r = s.execute("document.overwriteLosses", &json!({"path": link})).unwrap();
+        assert!(r["loses"] == true && r["openedFrom"] == json!(plain), "through a link: {r}");
+    }
+    std::fs::remove_dir_all(d).ok();
+}
+
+/// A session with two artboards, Front and Back, a rectangle on each, marked as opened from the file
+/// at `opened` (holding "as opened"), as if opening it had left text out.
+fn front_and_back(opened: &str) -> Session {
+    let mut s = Session::new();
+    s.execute("file.new", &json!({"width": 100, "height": 100, "artboards": 2})).unwrap();
+    for (index, name) in [(0, "Front"), (1, "Back")] {
+        s.execute("artboard.rename", &json!({"index": index, "name": name})).unwrap();
+    }
+    s.execute("shape.rectangle", &json!({"x": 10, "y": 10, "width": 40, "height": 30})).unwrap();
+    std::fs::write(opened, b"as opened").unwrap();
+    let st = s.doc_mut().unwrap();
+    st.imported_from = Some(opened.to_string());
+    st.import_losses = vec!["hidden type".into()];
+    s
+}
+
+/// Every file an export or a save writes is checked before the first is written, not only the name
+/// it was given: an EPS with Use Artboards writes a file per artboard beside it (`poster_Front.eps`),
+/// and a save of separate artboards one per artboard (`poster-Back.vectorcraft`). When one of them is
+/// the file the document was opened from and opening it left something out, the export or save is
+/// refused, naming it, and writes none of them; `acknowledgeLoss` writes them all.
+#[test]
+fn every_file_an_export_or_a_save_writes_is_checked_first() {
+    let d = std::env::temp_dir().join(format!("vc-every-file-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let at = |name: &str| d.join(name).to_string_lossy().into_owned();
+    let cases = [
+        ("document.export", at("poster_Front.eps"), json!({"path": at("poster.eps"), "format": "eps", "useArtboards": true})),
+        ("file.saveAs", at("poster-Back.vectorcraft"), json!({"path": at("poster.vectorcraft"), "separateArtboards": true})),
+    ];
+    for (cmd, opened, params) in cases {
+        let mut s = front_and_back(&opened);
+        let main = params["path"].as_str().unwrap().to_string();
+        // The answer for the one path asked about: the main file loses nothing, though the request's
+        // other files are refused below.
+        let one = s.execute("document.overwriteLosses", &json!({"path": main})).unwrap();
+        assert_eq!(one["loses"], json!(false), "{cmd}: {main} itself loses nothing: {one}");
+        let e = match s.execute(cmd, &params) {
+            Ok(r) => panic!("{cmd}: written: {r}"),
+            Err(e) => e.to_string(),
+        };
+        assert!(e.contains(&opened) && e.contains("acknowledgeLoss: true"), "{cmd}: {e}");
+        assert!(std::fs::metadata(&main).is_err(), "{cmd}: nothing written, not even {main}");
+        assert_eq!(std::fs::read(&opened).unwrap(), b"as opened", "{cmd}");
+        let mut yes = params.clone();
+        yes["acknowledgeLoss"] = json!(true);
+        s.execute(cmd, &yes).unwrap_or_else(|e| panic!("{cmd}: {e}"));
+        assert!(std::fs::metadata(&main).is_ok() && std::fs::read(&opened).unwrap() != b"as opened", "{cmd}: all written");
+    }
+    std::fs::remove_dir_all(d).ok();
 }

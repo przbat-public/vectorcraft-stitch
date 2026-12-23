@@ -7623,3 +7623,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	živý objekt: upravte ho v „Digitalizovat obrázek…“ (Objekt › Vektorizace obrazu)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	To by bylo víc než {count} změn oblastí, nejvíc, kolik návrh přijme
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Nic nebylo zapsáno: soubor „{name}“ zůstal beze změny.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	Nahrazením souboru „{name}“ se toto nenávratně ztratí
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Přesto nahradit
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Při otevírání bylo vynecháno, co VectorCraft zatím neumí přečíst:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft neumí tento soubor znovu zapsat v současné podobě:
+embroidery	Save As… keeps the file as it is.	Volba „Uložit jako…“ ponechá soubor beze změny.
+	Losses When Replacing the Opened File	Ztráty při nahrazení otevřeného souboru
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Při otevírání bylo vynecháno:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Při otevírání bylo vynecháno {what}, takže nahrazením se to nenávratně ztratí. Chcete-li to zachovat, uložte soubor pod jiným názvem.
+@msg	the pages not opened	stránky, které nebyly otevřeny
+@msg	what lies outside the box it was opened to	to, co leží mimo rámeček, podle kterého byl otevřen
+@msg	its password protection, which a file written over it doesn't keep	jeho ochrana heslem, kterou soubor zapsaný přes něj nezachová
+@msg	its layers, and the art in those that were off	jeho vrstvy a kresba ve vrstvách, které byly vypnuté
+@msg	the VectorCraft document it carries	dokument VectorCraftu, který obsahuje
+@msg	what the app that wrote it keeps in it for itself	to, co si v něm aplikace, která ho zapsala, uchovává pro sebe
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Na tuto otázku může odpovědět jen člověk u klávesnice; agent ji může jen zrušit

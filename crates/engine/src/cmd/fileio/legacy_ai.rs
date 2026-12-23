@@ -109,6 +109,16 @@ const FLATTENED: &str =
 const OMITTED: &str = "transparent images (see-through pixels, opacity or a blending mode) are left out";
 const SEPARATE: &str = "legacy .ai files have one artboard: each artboard is saved to a file of its own";
 
+/// VectorCraft Stitch: the artboards a legacy `.ai` save of `doc` writes (`artboard`, `artboards` or
+/// `range`; default all), one file each when there are several: [`encode`] writes them, and the save
+/// names their files before anything is encoded (`SaveJob::other_paths`), to ask about the file the
+/// document was opened from first.
+pub(super) fn artboards(cmd: &str, f: &Format, doc: &Document, p: &Value) -> Result<Vec<usize>> {
+    let n = doc.artboards.len();
+    let picked: ArtboardPick = super::encode::options(&named(f), p)?;
+    Ok(picked.resolve(n).map_err(|e| bad(cmd, e))?.unwrap_or_else(|| (0..n).collect()))
+}
+
 /// Encode `doc` as legacy `.ai` files of version 7: one per chosen artboard (`artboard`, `artboards` or
 /// `range`; default all).
 pub(super) fn encode(cmd: &str, f: &Format, doc: &Document, p: &Value) -> Result<Encoded> {
@@ -118,8 +128,8 @@ pub(super) fn encode(cmd: &str, f: &Format, doc: &Document, p: &Value) -> Result
     }
     let mode = see_through(cmd, p)?;
     let (hidden, outline_text) = (hidden_objects(cmd, p)?, outline_text(cmd, p)?);
-    let picked: ArtboardPick = super::encode::options(&named(f), p)?;
-    let boards = picked.resolve(n).map_err(|e| bad(cmd, e))?.unwrap_or_else(|| (0..n).collect());
+    // VectorCraft Stitch: the artboards picked, as the save names their files beforehand.
+    let boards = artboards(cmd, f, doc, p)?;
     let mut enc = Encoded { warnings: vec![FIDELITY.to_string()], ..Encoded::default() };
     if boards.len() > 1 {
         enc.warnings.push(SEPARATE.to_string());

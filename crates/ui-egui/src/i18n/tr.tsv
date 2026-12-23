@@ -7576,3 +7576,25 @@ embroidery	Live objects scaled by more than {value}% since they were digitized: 
 @msg	a live object: edit it in Digitize Image… (Object › Image Trace)	dinamik bir nesne: “Görüntüyü Dijitalleştir…” içinde düzenleyin (Nesne › Görüntü İzleme)
 # VectorCraft Stitch: the area inspector: Apply to Similar Areas and an area's own choices greyed out at the most area changes (drafted with AI assistance from the English meaning, for review)
 embroidery	That would be more than {count} area changes, the most a design takes	Bu, {count} alan değişikliğini aşar; bir tasarım en fazla bu kadarını alır
+# VectorCraft Stitch: the status bar's line when the question before writing over the opened file is cancelled (drafted with AI assistance from the English meaning, for review)
+embroidery	Nothing was written: “{name}” is as it was.	Hiçbir şey yazılmadı: "{name}" olduğu gibi duruyor.
+# VectorCraft Stitch: the heading of the question before writing over the opened file, which leads with what is lost (drafted with AI assistance from the English meaning, for review)
+embroidery	Replacing “{name}” loses this for good	"{name}" değiştirilirse bu kalıcı olarak kaybolur
+# VectorCraft Stitch: the button of the question before writing over the opened file that writes over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Replace Anyway	Yine de Değiştir
+# VectorCraft Stitch: the question before writing over the opened file lists every loss; the command that lists them for callers (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out what VectorCraft can't read yet:	Açılırken VectorCraft'ın henüz okuyamadığı şunlar dışarıda kaldı:
+embroidery	VectorCraft can't write this file again as it is:	VectorCraft bu dosyayı olduğu gibi yeniden yazamaz:
+embroidery	Save As… keeps the file as it is.	"Farklı Kaydet…" dosyayı olduğu gibi korur.
+	Losses When Replacing the Opened File	Açılan Dosyayı Değiştirmenin Kayıpları
+# VectorCraft Stitch: what a PDF opened in part, or a .ai another app wrote, left out, said in the question before writing over it (drafted with AI assistance from the English meaning, for review)
+embroidery	Opening it left out:	Açılırken şunlar dışarıda kaldı:
+embroidery	Opening it left out {what}, so replacing it loses that for good. Save under another name to keep it.	Açılırken {what} dışarıda kaldı, bu nedenle değiştirmek bunu tamamen kaybettirir. Korumak için başka bir adla kaydedin.
+@msg	the pages not opened	açılmayan sayfalar
+@msg	what lies outside the box it was opened to	açıldığı kutunun dışında kalanlar
+@msg	its password protection, which a file written over it doesn't keep	parola koruması (üzerine yazılan dosya bunu korumaz)
+@msg	its layers, and the art in those that were off	katmanları ve kapalı katmanlardaki çizimler
+@msg	the VectorCraft document it carries	içerdiği VectorCraft belgesi
+@msg	what the app that wrote it keeps in it for itself	onu yazan uygulamanın içinde kendisi için sakladıkları
+# VectorCraft Stitch: the refusal of an agent's answer to the question before writing over the opened file, said in the status bar (drafted with AI assistance from the English meaning, for review)
+@msg	Only the person at the keyboard can answer this question; an agent can only cancel it	Bu soruyu yalnızca klavyenin başındaki kişi yanıtlayabilir; bir aracı yalnızca iptal edebilir

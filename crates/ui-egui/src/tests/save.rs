@@ -274,14 +274,18 @@ fn replacing_a_file_that_opening_left_things_out_of_asks_first() {
     let saved = std::fs::read(&path).unwrap();
     rect(&mut app);
     let r = app.run("file.save", json!({})).unwrap();
-    assert_eq!(r["pending"], dialogs::confirm::KIND);
+    // VectorCraft Stitch: the question is a dialog kind of its own, which no Enter answers.
+    let question = crate::embroidery::replace_opened::KIND;
+    assert_eq!(r["pending"], question);
     let dialog = app.ui.dialog.as_ref().unwrap();
     assert!(dialog.str("detail").contains("“hidden type”"), "{:?}", dialog.fields);
     assert_eq!(std::fs::read(&path).unwrap(), saved, "nothing is written before OK");
     // Export As over it asks too; Cancel leaves the file.
-    app.ui.dialog = None;
-    assert_eq!(app.run("file.exportAs", json!({"path": path, "format": "svg"})).unwrap()["pending"], dialogs::confirm::KIND);
-    app.ui.dialog = None;
+    // VectorCraft Stitch: each question cancelled, as the person does: one whose dialog is dropped
+    // otherwise waits its turn, and the next waits behind it.
+    dialogs::cancel(&mut app);
+    assert_eq!(app.run("file.exportAs", json!({"path": path, "format": "svg"})).unwrap()["pending"], question);
+    dialogs::cancel(&mut app);
     assert_eq!(std::fs::read(&path).unwrap(), saved);
     // Another name doesn't ask.
     let copy = d.join("b.svg").to_string_lossy().to_string();
@@ -290,7 +294,9 @@ fn replacing_a_file_that_opening_left_things_out_of_asks_first() {
     assert!(app.ui.dialog.is_none());
     // OK replaces it.
     app.run("file.save", json!({})).unwrap();
-    press_ok(&mut app);
+    // VectorCraft Stitch: Replace Anyway (`dialogs::confirm` standing for the person's click), since
+    // Enter doesn't answer the question.
+    dialogs::confirm(&mut app).unwrap();
     crate::background::wait_all(&mut app);
     assert!(app.ui.dialog.is_none());
     assert_ne!(std::fs::read(&path).unwrap(), saved);
